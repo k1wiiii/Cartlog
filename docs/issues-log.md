@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+7. **2026-11-16 · Invitations feature missing in Supabase; SQL Editor said `relation "users" already exists`.** The Phase 1 SQL file was run again instead of the new invitations file, so nothing new was created.
+   **Fix:** Run `supabase/migrations/20261116000000_invitations.sql` (each migration file once, oldest first).
+
 6. **2026-11-15 · `git push` failed: "failed to push some refs".** The GitHub repo was created with its own README commit that the local history didn't have.
    **Fix:** `git merge origin/main --allow-unrelated-histories`, combined the two READMEs, then pushed.
 

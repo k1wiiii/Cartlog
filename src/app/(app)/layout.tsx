@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { requireHousehold } from "@/features/auth/session";
 import { signOut } from "@/features/auth/actions";
@@ -36,6 +37,14 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
             </button>
           </form>
         </div>
+        <nav aria-label="Main" className="mx-auto flex max-w-3xl gap-1 px-4 pb-2">
+          <Link href="/" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
+            Home
+          </Link>
+          <Link href="/household" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
+            Household
+          </Link>
+        </nav>
       </header>
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">{children}</main>
     </>

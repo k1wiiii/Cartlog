@@ -1,9 +1,9 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/features/auth/redirects";
+import { getSiteUrl } from "@/lib/site-url";
 
 export type AuthFormState = {
   error?: string;
@@ -51,6 +51,8 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
   const password = String(formData.get("password") ?? "");
   const displayName = String(formData.get("displayName") ?? "").trim();
   const fields = { email, displayName };
+  // Where to go after sign-up, e.g. back to an invite link (/join/...).
+  const next = safeNextPath(formData.get("next"), "/setup");
 
   if (!displayName || displayName.length > 80) {
     return { error: "Enter your name (up to 80 characters).", fields };
@@ -68,7 +70,7 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
     password,
     options: {
       data: { display_name: displayName },
-      emailRedirectTo: `${await siteUrl()}/auth/callback?next=/setup`,
+      emailRedirectTo: `${await getSiteUrl()}/auth/callback?next=${encodeURIComponent(next)}`,
     },
   });
 
@@ -83,7 +85,7 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
   }
 
   // Email confirmation turned off in Supabase: the user is signed in already.
-  if (data.session) redirect("/setup");
+  if (data.session) redirect(next);
 
   // Email confirmation on (Supabase default). Supabase also returns this for an
   // email that is already registered, so we show the same message either way.
@@ -97,15 +99,4 @@ export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");
-}
-
-async function siteUrl() {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "");
-  if (configured) return configured;
-  // Fallback for local development. Supabase only sends users to URLs on its
-  // Redirect URLs allow-list, so a spoofed Host header cannot hijack the link.
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
 }

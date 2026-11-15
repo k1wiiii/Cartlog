@@ -55,6 +55,7 @@ export function LoginForm() {
         </form>
       ) : (
         <form action={signUpAction} className="space-y-4" key="signup">
+          <input type="hidden" name="next" value={next} />
           <Field label="Your name" name="displayName" autoComplete="name" required maxLength={80} defaultValue={signUpState.fields?.displayName} />
           <Field label="Email" name="email" type="email" autoComplete="email" inputMode="email" required defaultValue={signUpState.fields?.email} />
           <Field label="Password" name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} hint="At least 8 characters." />

@@ -13,13 +13,19 @@ Family Groceries: a mobile-friendly app for one household to see what groceries 
    npm install
    ```
 3. Copy `.env.example` to `.env.local` and fill in your Supabase project URL and public anon/publishable key. Never use the service_role/secret key.
-4. In the Supabase SQL Editor, run `supabase/migrations/20261115000000_app_foundation.sql` once.
+4. In the Supabase SQL Editor, run each file in `supabase/migrations/` once, oldest first.
 5. In Supabase → Authentication → URL Configuration, set Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/callback` to Redirect URLs.
 6. Start the app:
    ```bash
    npm run dev
    ```
    Then open http://localhost:3000.
+
+Run the database security tests (no Supabase needed):
+
+```bash
+npm run test:db
+```
 
 Problems we've hit and how we fixed them: [docs/issues-log.md](docs/issues-log.md).
 
@@ -32,19 +38,23 @@ src/
       login/              /login: sign in and create account
       auth/callback/      /auth/callback: links from Supabase emails
       setup/              /setup: create your household
+      join/[token]/       /join/...: accept a household invite
     (app)/                Screens inside the app (sign-in + household required)
       layout.tsx          Checks the session, shows the header
       page.tsx            / : home
+      household/          /household: members and invites
     layout.tsx            Root HTML layout, fonts, page title
     globals.css           Global styles (Tailwind)
   features/               The logic behind each feature
     auth/                 Sign in/up/out actions, login form, session checks
-    household/            Create-household action and form
+    household/            Create-household action and form, member queries
+    invitations/          Invite links: create, cancel, accept
   components/ui/          Shared building blocks: Button, Card, Field, Alert
   lib/supabase/           Supabase clients for browser, server and proxy
   proxy.ts                Runs before every request: refreshes the session,
                           sends signed-out visitors to /login
 supabase/migrations/      Database tables and security rules (SQL)
+supabase/tests/           Database security tests (npm run test:db)
 docs/issues-log.md        Problems we've hit and how we fixed them
 ```
 
