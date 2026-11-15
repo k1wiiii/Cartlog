@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+6. **2026-11-15 · `git push` failed: "failed to push some refs".** The GitHub repo was created with its own README commit that the local history didn't have.
+   **Fix:** `git merge origin/main --allow-unrelated-histories`, combined the two READMEs, then pushed.
+
 5. **2026-11-15 · "Uncached data during a navigation" warning on the home page.** The page awaited household data with no loading state of its own, so navigating to it couldn't be instant (dev-only warning).
    **Fix:** Wrapped the data part of `src/app/(app)/page.tsx` in `<Suspense>` with a skeleton; every new page will follow this pattern.
 
