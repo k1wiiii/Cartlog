@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser, getMyHousehold } from "@/lib/auth";
+import { getCurrentUser, getMyHousehold } from "@/features/auth/session";
 
 export type SetupState = { error?: string; name?: string };
 

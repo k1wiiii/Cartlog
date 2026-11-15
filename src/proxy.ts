@@ -10,7 +10,7 @@ function isPublic(pathname: string) {
 
 // First line of defence: refresh the session and send signed-out visitors to
 // /login before any private page renders. Pages and Server Actions still
-// re-check the session themselves (see src/lib/auth.ts), and the database
+// re-check the session themselves (see src/features/auth/session.ts), and the database
 // enforces household access with Row Level Security.
 export async function proxy(request: NextRequest) {
   const { response, userId } = await updateSession(request);

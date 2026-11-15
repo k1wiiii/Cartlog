@@ -22,3 +22,30 @@ Family Groceries: a mobile-friendly app for one household to see what groceries 
    Then open http://localhost:3000.
 
 Problems we've hit and how we fixed them: [docs/issues-log.md](docs/issues-log.md).
+
+## Project structure
+
+```
+src/
+  app/                    Pages and routes only (what URL shows what)
+    (auth)/               Screens before you're inside the app
+      login/              /login: sign in and create account
+      auth/callback/      /auth/callback: links from Supabase emails
+      setup/              /setup: create your household
+    (app)/                Screens inside the app (sign-in + household required)
+      layout.tsx          Checks the session, shows the header
+      page.tsx            / : home
+    layout.tsx            Root HTML layout, fonts, page title
+    globals.css           Global styles (Tailwind)
+  features/               The logic behind each feature
+    auth/                 Sign in/up/out actions, login form, session checks
+    household/            Create-household action and form
+  components/ui/          Shared building blocks: Button, Card, Field, Alert
+  lib/supabase/           Supabase clients for browser, server and proxy
+  proxy.ts                Runs before every request: refreshes the session,
+                          sends signed-out visitors to /login
+supabase/migrations/      Database tables and security rules (SQL)
+docs/issues-log.md        Problems we've hit and how we fixed them
+```
+
+Folders in brackets, like `(auth)`, group pages without changing their URLs.

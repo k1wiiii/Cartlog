@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/ui";
-import { getMyHousehold, requireUser } from "@/lib/auth";
-import { signOut } from "@/app/login/actions";
-import { SetupForm } from "./setup-form";
+import { getMyHousehold, requireUser } from "@/features/auth/session";
+import { signOut } from "@/features/auth/actions";
+import { SetupForm } from "@/features/household/setup-form";
 
 export const metadata: Metadata = { title: "Create your household" };
 

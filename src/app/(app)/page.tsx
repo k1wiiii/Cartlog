@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { requireHousehold } from "@/lib/auth";
+import { requireHousehold } from "@/features/auth/session";
 import { Card } from "@/components/ui";
 
 // Placeholder home screen. Spending, low-stock items and quick actions come

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { requireHousehold } from "@/lib/auth";
-import { signOut } from "@/app/login/actions";
+import { requireHousehold } from "@/features/auth/session";
+import { signOut } from "@/features/auth/actions";
 
 // Every page inside the (app) group requires a verified session AND a
 // household. The proxy already redirects signed-out visitors, but this

@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { safeNextPath } from "@/lib/redirects";
+import { safeNextPath } from "@/features/auth/redirects";
 
 export type AuthFormState = {
   error?: string;
