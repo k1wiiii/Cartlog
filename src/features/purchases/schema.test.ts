@@ -112,3 +112,14 @@ test("the line total must equal quantity x price; the browser's sum isn't truste
   // Without a unit price, the line total is the amount.
   assert.deepEqual(errorsOf(withItem({ quantity: "3", lineTotal: "5.00" })), []);
 });
+
+test("deleting takes only an id: never a household, an amount or anything else", async () => {
+  const { deleteLineItemSchema, deletePurchaseSchema } = await import("./schema");
+  const id = "3f1c2a9e-8b7d-4c6e-9a1b-2c3d4e5f6a7b";
+  assert.equal(deleteLineItemSchema.safeParse({ lineItemId: id }).success, true);
+  assert.equal(deletePurchaseSchema.safeParse({ purchaseId: id }).success, true);
+  assert.equal(deleteLineItemSchema.safeParse({ lineItemId: "1; drop table" }).success, false);
+  assert.equal(deleteLineItemSchema.safeParse({ lineItemId: id, householdId: id }).success, false);
+  assert.equal(deletePurchaseSchema.safeParse({ purchaseId: id, total: 0 }).success, false);
+  assert.equal(deletePurchaseSchema.safeParse(null).success, false);
+});

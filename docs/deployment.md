@@ -74,7 +74,7 @@ Notes:
 ## 3. Going live, step by step
 
 ### Supabase (production project)
-1. **Run every migration in `supabase/migrations/`, oldest first**, in the SQL Editor (13 files, `20261115…` to `20261127…`). Each one is a single transaction: it either fully applies or changes nothing. `20261127000000_drop_inventory_category.sql` deletes the inventory `category` column and the "By category" report: run it only after the code that no longer uses categories is deployed, and take a backup first.
+1. **Run every migration in `supabase/migrations/`, oldest first**, in the SQL Editor (14 files, `20261115…` to `20261128…`). Each one is a single transaction: it either fully applies or changes nothing. `20261127000000_drop_inventory_category.sql` deletes the inventory `category` column and the "By category" report: run it only after the code that no longer uses categories is deployed, and take a backup first. `20261128000000_delete_purchases.sql` only adds the two delete functions used by Spending → Purchases; run it before (or right after) deploying that code, or the bin buttons show an error.
 2. **Authentication → URL Configuration**
    - Site URL: `https://<your domain>`
    - Redirect URLs: `https://<your domain>/auth/callback` (keep `http://localhost:3000/auth/callback` only while you still develop against this project)
@@ -95,7 +95,7 @@ Notes:
 5. Sign up with a real email, create the household, invite the family from **Household**.
 
 ### Before inviting the family (checklist)
-- [ ] All 13 migrations run on the production Supabase project
+- [ ] All 14 migrations run on the production Supabase project
 - [ ] Supabase Site URL + Redirect URL set to the production domain
 - [ ] Vercel env vars set; `NEXT_PUBLIC_SITE_URL` is the https domain
 - [ ] No service_role key or DB password anywhere in Vercel

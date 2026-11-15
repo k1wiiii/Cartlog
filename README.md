@@ -50,7 +50,7 @@ src/
       purchases/scan/     old address; redirects to /purchases/new?mode=scan
       list/               /list: the shared shopping list
       inventory/          old address; redirects to /
-      reports/            /reports: spending by store and month
+      reports/            /reports: spending by store and month, and the purchases (delete an item or a purchase)
       error.tsx           "Something went wrong" inside the app (keeps the header)
     layout.tsx            Root HTML layout, fonts, page title
     error.tsx             "Something went wrong" for pages outside the app

@@ -8,7 +8,7 @@ const LINKS = [
   { href: "/purchases/new", label: "Add purchase" }, // scan or type in, one page
   { href: "/list", label: "List" },
   { href: "/reports", label: "Spending" },
-  { href: "/household", label: "Household" },
+  // Household settings are in the household-name menu (household-menu.tsx).
 ] as const;
 
 // Home is only active on "/" itself; other tabs also cover their sub-pages.

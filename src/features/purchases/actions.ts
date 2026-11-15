@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/features/auth/session";
-import { createPurchaseSchema } from "./schema";
+import { createPurchaseSchema, deleteLineItemSchema, deletePurchaseSchema } from "./schema";
 import { receiptTextKey } from "@/features/receipts/name-memory";
 import { inventoryItemsSchema } from "@/features/inventory/schema";
 
@@ -140,6 +140,95 @@ export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
 
   refresh(); // show the saved purchase in lists and totals
   return { ok: true, purchaseId: row.purchase_id, alreadySaved: row.already_saved };
+}
+
+export type DeleteResult =
+  | { ok: true; purchaseDeleted: boolean; totalCents: number | null }
+  | { ok: false; error: string };
+
+/**
+ * Deletes one item from a purchase (an item added by mistake). The database
+ * takes what was paid for it off the purchase's total, in integer cents, in
+ * the same transaction, so the spending report is corrected at once. If it
+ * was the purchase's last item, the purchase is deleted too.
+ *
+ * IDOR: the browser only sends the item's id. The household comes from the
+ * verified session, and delete_purchase_line_item() only deletes an item in
+ * that household (and RLS applies), so another household's id finds nothing.
+ */
+export async function deletePurchaseLineItem(input: unknown): Promise<DeleteResult> {
+  const parsed = deleteLineItemSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That item couldn't be found." };
+
+  const { household } = await requireHousehold();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("delete_purchase_line_item", {
+    p_household_id: household.id,
+    p_line_item_id: parsed.data.lineItemId,
+  });
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { purchase_id: string; purchase_deleted: boolean; total_amount_cents: number | string; image_url: string | null }
+    | null;
+  if (error || !row) {
+    if (error) console.error("[purchases] delete item failed:", error.message);
+    if (error?.message.includes("not_found")) refresh(); // show the current state
+    return { ok: false, error: deleteErrorMessage(error?.message) };
+  }
+
+  if (row.purchase_deleted) await removeReceiptPhoto(supabase, row.image_url);
+  refresh(); // the ledger and the report totals
+  return {
+    ok: true,
+    purchaseDeleted: row.purchase_deleted,
+    // bigint cents from Postgres; well inside Number's exact integer range
+    // (totals are capped below 10^11 by the table).
+    totalCents: row.purchase_deleted ? null : Number(row.total_amount_cents),
+  };
+}
+
+/**
+ * Deletes a whole purchase (e.g. saved twice by mistake) with its items.
+ * Same rules as above: id only, household from the session.
+ */
+export async function deletePurchase(input: unknown): Promise<DeleteResult> {
+  const parsed = deletePurchaseSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That purchase couldn't be found." };
+
+  const { household } = await requireHousehold();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("delete_purchase", {
+    p_household_id: household.id,
+    p_purchase_id: parsed.data.purchaseId,
+  });
+  if (error) {
+    console.error("[purchases] delete purchase failed:", error.message);
+    if (error.message.includes("not_found")) refresh(); // show the current state
+    return { ok: false, error: deleteErrorMessage(error.message) };
+  }
+  const row = (Array.isArray(data) ? data[0] : data) as { image_url: string | null } | null;
+  await removeReceiptPhoto(supabase, row?.image_url ?? null);
+  refresh();
+  return { ok: true, purchaseDeleted: true, totalCents: null };
+}
+
+// A deleted purchase's receipt photo is no longer needed. Best effort:
+// Storage only lets members delete photos no purchase uses that are over an
+// hour old; a newer one is cleared by the next scan's clean-up instead.
+async function removeReceiptPhoto(supabase: Awaited<ReturnType<typeof createClient>>, path: string | null) {
+  if (!path) return;
+  const { error } = await supabase.storage.from("receipts").remove([path]);
+  if (error) console.error("[purchases] couldn't remove the receipt photo yet:", error.message);
+}
+
+function deleteErrorMessage(code: string | undefined) {
+  switch (true) {
+    case code?.includes("not_found"):
+      return "This was already deleted or changed. The list has been refreshed.";
+    case code?.includes("not_signed_in"):
+      return "Your session has expired. Please sign in again.";
+    default:
+      return "We couldn't delete it. Nothing was changed. Please try again.";
+  }
 }
 
 // For a scanned receipt: "text as printed" -> "name saved", so the household's

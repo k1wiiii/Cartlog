@@ -127,3 +127,9 @@ export function createPurchaseSchema(options: { today?: string } = {}) {
 
 export type PurchaseInput = z.input<ReturnType<typeof createPurchaseSchema>>;
 export type ValidPurchase = z.output<ReturnType<typeof createPurchaseSchema>>;
+
+// Correcting the ledger. Only the id of what to delete: no household (it
+// comes from the session) and no amounts (the database recalculates the
+// total itself, in integer cents). Unknown keys are rejected.
+export const deleteLineItemSchema = z.strictObject({ lineItemId: z.uuid() });
+export const deletePurchaseSchema = z.strictObject({ purchaseId: z.uuid() });

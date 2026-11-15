@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+40. **2026-11-16 · `delete ... returning ... into v_found` left `v_found` NULL (not false) when no row matched, so `if not v_found` would never raise "not found".**
+   **Fix:** Used PL/pgSQL's `FOUND` after the delete instead; covered by a DB test.
+
 39. **2026-11-15 · The Spending date pills clipped the right edge of the last pill: Tailwind `ring-1` is drawn outside the element, and the `overflow-x-auto` scroller cut it off.**
    **Fix:** Gave the scroller `p-1` (pulled back with `-m-1`), extra right padding (`pe-4`) and `whitespace-nowrap`.
 

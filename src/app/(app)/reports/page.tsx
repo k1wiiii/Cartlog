@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { Alert } from "@/components/ui";
 import { requireHousehold } from "@/features/auth/session";
 import { todayIn } from "@/features/purchases/schema";
+import { getPurchases, LEDGER_LIMIT } from "@/features/purchases/queries";
+import { PurchaseLedger } from "@/features/purchases/purchase-ledger";
 import { getSpendingReport } from "@/features/reports/actions";
 import { basisPointsToPercent, monthOf, presetsFor, type SpendingReport } from "@/features/reports/schema";
 import { formatDate } from "@/lib/format";
@@ -30,7 +32,9 @@ export default function ReportsPage({ searchParams }: { searchParams: SearchPara
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 async function ReportContent({ searchParams }: { searchParams: SearchParams }) {
-  await requireHousehold(); // the household itself is looked up again inside the action, from the session
+  // The household comes from the verified session, never the URL. (The
+  // report action looks it up again itself.)
+  const { household } = await requireHousehold();
 
   const params = await searchParams;
   const today = todayIn();
@@ -47,12 +51,16 @@ async function ReportContent({ searchParams }: { searchParams: SearchParams }) {
 
   const presets = presetsFor(today);
   const range = result.ok ? { from: result.report.from, to: result.report.to } : asked;
+  // The purchases behind the report, to correct mistakes (delete an item or
+  // a purchase). Only when the report loaded, so the range is a valid one.
+  const purchases = result.ok ? await getPurchases(household.id, range.from, range.to) : [];
 
   return (
     <div className="space-y-6">
       <RangePicker presets={presets} from={range.from} to={range.to} />
       {notice && <Alert tone="error">{notice}</Alert>}
       {result.ok ? <ReportView report={result.report} /> : <Alert tone="error">{result.error}</Alert>}
+      <PurchaseLedger purchases={purchases} limited={purchases.length >= LEDGER_LIMIT} />
     </div>
   );
 }
