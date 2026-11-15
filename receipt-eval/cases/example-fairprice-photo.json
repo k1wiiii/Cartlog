@@ -1,0 +1,12 @@
+{
+  "store": "FairPrice Finest",
+  "date": "2026-11-12",
+  "total": "24.35",
+  "items": [
+    { "name": "Magnolia Fresh Milk 1L", "total": "6.90" },
+    { "name": "Songhe Rice 5kg", "total": "11.50" },
+    { "name": "Pasar Eggs 10s", "total": "3.95" },
+    { "name": "Banana Cavendish", "total": "3.00" },
+    { "name": "Member discount", "total": "1.00", "discount": true }
+  ]
+}

@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+12. **2026-11-15 · Scanner showed "Opening photo…" while cleaning up.** In React 19, state set inside `startTransition` only shows when the transition ends.
+   **Fix:** Set the stage just before `startTransition` in `scan-form.tsx`.
+
 11. **2026-11-15 · Azure "RequestDisallowedByAzure" when creating Document Intelligence in Southeast Asia.** Azure for Students only allows a fixed set of regions.
    **Fix:** Check Policy → Assignments → "Allowed resource deployment regions" and create the resource in one of the listed regions.
 

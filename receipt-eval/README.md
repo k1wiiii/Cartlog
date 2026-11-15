@@ -63,8 +63,13 @@ Other options:
 
 - `--verbose`: list every wrong or missing line.
 - `--only sheng`: run only photos whose name contains "sheng".
-- `--original`: send photos unchanged. By default they're resized exactly as the
-  app does it (longest side 2000px), so scores match what you see in the app.
+- By default, photos go through the same scanner as the app (find the edges,
+  straighten, crop, remove shadows), so scores match what you see in the app.
+- `--no-scanner`: skip the scanner and only resize (longest side 2000px), to
+  compare with and without it.
+- `--original`: send photos completely unchanged.
+- `--save`: also save the images that were sent to `receipt-eval/results/sent/`,
+  so you can see what the reader saw.
 
 Each run prints a score per receipt and a summary per model, and saves every
 line the AI read to `receipt-eval/results/`.

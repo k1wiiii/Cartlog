@@ -52,7 +52,8 @@ src/
     household/            Create-household action and form, member queries
     invitations/          Invite links: create, cancel, accept
     purchases/            Purchase form, validation (Zod) and save action
-    receipts/             Receipt upload, photo checks, AI extraction (server only)
+    receipts/             Receipt upload, photo checks, reading (Azure or AI), scan screen
+      scanner/            In-browser "document scanner": find edges, straighten, clean up
   components/ui/          Shared building blocks: Button, Card, Field, Alert
   lib/supabase/           Supabase clients for browser, server and proxy
   proxy.ts                Runs before every request: refreshes the session,

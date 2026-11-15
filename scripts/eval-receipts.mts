@@ -6,7 +6,9 @@
 //   npm run eval:receipts -- --models azure,qwen3.6:35b     "azure" = Azure Document Intelligence
 //   npm run eval:receipts -- --draft                       write answer drafts for new photos
 //   npm run eval:receipts -- --only fairprice --verbose    one receipt, show every line
-//   npm run eval:receipts -- --original                    send photos as-is (no app resizing)
+//   npm run eval:receipts -- --no-scanner                  skip the scanner clean-up (resize only)
+//   npm run eval:receipts -- --original                    send photos as-is
+//   npm run eval:receipts -- --save                        save the images sent, in receipt-eval/results/sent/
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
@@ -14,6 +16,7 @@ import { extractReceipt } from "../src/features/receipts/extract-receipt";
 import { detectImageType } from "../src/features/receipts/validate-image";
 import { scoreReceipt, type ExpectedReceipt, type ReceiptScore } from "../src/features/receipts/eval-score";
 import type { Extraction } from "../src/features/receipts/extraction-schema";
+import { scanReceipt as cleanUpReceipt, toGray } from "../src/features/receipts/scanner/process";
 
 const ROOT = "receipt-eval";
 const CASES = join(ROOT, "cases");
@@ -31,6 +34,8 @@ const only = option("only")?.toLowerCase();
 const verbose = flag("verbose");
 const draft = flag("draft");
 const original = flag("original");
+const noScanner = flag("no-scanner");
+const save = flag("save");
 
 if (models.length === 0) {
   console.error("Pass --models, or set RECEIPT_AI_MODEL in .env.local.");
@@ -65,16 +70,34 @@ if (photos.length === 0) {
   process.exit(1);
 }
 
-// Prepares a photo the way the app's browser code does before uploading:
-// longest side at most 2000px, JPEG quality 85 (see scan-form.tsx).
-// --original sends the file unchanged instead.
+// Prepares a photo the way the app does before uploading: the scanner finds
+// the receipt's edges, flattens, crops and cleans it up (scanner/process.ts),
+// then encodes a JPEG under 3.8 MB. Corners are the automatic ones (in the
+// app, people can adjust them).
+// --no-scanner: the old way (longest side 2000px, JPEG 85). --original: unchanged.
 async function preparePhoto(file: string): Promise<{ bytes: Uint8Array; mime: string; note: string }> {
   const raw = new Uint8Array(readFileSync(file));
   const type = detectImageType(raw);
   if (!type) throw new Error("not a JPEG, PNG or WEBP file");
   if (original) return { bytes: raw, mime: type.mime, note: "original" };
+  const sharp = (await import("sharp")).default;
+  if (!noScanner) {
+    const { data, info } = await sharp(raw).rotate().resize({ width: 4000, height: 4000, fit: "inside", withoutEnlargement: true })
+      .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const cleaned = cleanUpReceipt(toGray(new Uint8Array(data), info.width, info.height));
+    let width = cleaned.width;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const out = await sharp(Buffer.from(cleaned.data), { raw: { width: cleaned.width, height: cleaned.height, channels: 1 } })
+        .resize({ width })
+        .jpeg({ quality: 90 })
+        .toBuffer();
+      if (out.length <= 3.8 * 1024 * 1024) {
+        return { bytes: new Uint8Array(out), mime: "image/jpeg", note: `scanned ${cleaned.width}x${cleaned.height}` };
+      }
+      width = Math.round(width * 0.8);
+    }
+  }
   try {
-    const sharp = (await import("sharp")).default;
     const image = sharp(raw).rotate(); // honour the phone's rotation
     const meta = await image.metadata();
     const longest = Math.max(meta.width ?? 0, meta.height ?? 0);
@@ -139,6 +162,10 @@ for (const model of models) {
   for (const photo of cases) {
     const expected = JSON.parse(readFileSync(answerPath(photo), "utf8")) as ExpectedReceipt;
     const { bytes, mime, note } = await preparePhoto(join(CASES, photo));
+    if (save) {
+      mkdirSync(join(RESULTS, "sent"), { recursive: true });
+      writeFileSync(join(RESULTS, "sent", `${basename(photo, extname(photo))}${noScanner ? "-noscan" : ""}.jpg`), bytes);
+    }
     const started = Date.now();
     const r = await extractReceipt(bytes, mime);
     const seconds = (Date.now() - started) / 1000;
