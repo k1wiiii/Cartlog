@@ -45,6 +45,9 @@ src/
       household/          /household: members and invites
       purchases/new/      /purchases/new: add a purchase
       purchases/scan/     /purchases/scan: scan a receipt photo
+      list/               /list: the shared shopping list
+      inventory/          /inventory: what's at home
+      reports/            /reports: spending by category, store and month
     layout.tsx            Root HTML layout, fonts, page title
     globals.css           Global styles (Tailwind)
   features/               The logic behind each feature
@@ -56,7 +59,11 @@ src/
     receipts/             Receipt upload, photo checks, reading (Azure or AI), scan screen,
                           household memory of item names (name-memory.ts)
       scanner/            In-browser "document scanner": find edges, straighten, clean up
-  components/ui/          Shared building blocks: Button, Card, Field, Alert
+    reports/              Spending report: date ranges (Zod), the report action
+    shopping-list/        Shopping list: actions, queries, the list screen
+  components/ui/          Shared building blocks: Button, Card, Field, Alert, Toast
+  components/route-error.tsx  The "something went wrong" screen for a page
+  lib/money.ts            Money as integer cents; exact formatting (no floating point)
   lib/supabase/           Supabase clients for browser, server and proxy
   proxy.ts                Runs before every request: refreshes the session,
                           sends signed-out visitors to /login

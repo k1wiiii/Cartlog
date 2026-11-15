@@ -2,6 +2,15 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+28. **2026-11-15 · Streamed (Suspense) content never appears in the browser pane while it's hidden.** The page stays on its heading, so tests looked stuck.
+   **Fix:** Show the pane while testing, or read the server's HTML with `fetch()` instead.
+
+27. **2026-11-15 · A perl edit used `|` as a literal, but perl read it as "or", and it broke a line in `inventory-list.tsx`.** Typecheck caught it.
+   **Fix:** Fixed the line by hand; make edits that contain `|` with the Edit tool, not perl or sed.
+
+26. **2026-11-15 · `formatCents()` divided cents by 100 as a float before formatting.** Fine for small amounts, but `299999999999999997` showed as $3,000,000,000,000,000.00.
+   **Fix:** It now formats an exact decimal string built with BigInt (`centsToDecimalString`), so no float is ever involved.
+
 25. **2026-11-15 · Audit L8: the inventory toast said "still <old status>", which could be wrong if someone else changed the item.**
    **Fix:** The toast no longer names a status; the list shows the server's status.
 

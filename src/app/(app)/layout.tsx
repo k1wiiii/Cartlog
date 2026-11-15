@@ -47,8 +47,14 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
           <Link href="/purchases/scan" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
             Scan
           </Link>
+          <Link href="/list" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
+            List
+          </Link>
           <Link href="/inventory" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
             Inventory
+          </Link>
+          <Link href="/reports" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
+            Spending
           </Link>
           <Link href="/household" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
             Household

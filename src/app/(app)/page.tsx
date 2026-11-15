@@ -30,8 +30,15 @@ async function HomeContent() {
       </Link>
       <Card>
         <p className="text-lg text-stone-700">
-          You&apos;re signed in{household.role === "admin" ? " as the household admin" : ""}. Groceries, the
-          shopping list and spending reports will appear here soon.
+          You&apos;re signed in{household.role === "admin" ? " as the household admin" : ""}. Use the{" "}
+          <Link href="/list" className="font-medium text-emerald-800 underline">
+            shopping list
+          </Link>{" "}
+          together, and see where the money goes in{" "}
+          <Link href="/reports" className="font-medium text-emerald-800 underline">
+            Spending
+          </Link>
+          .
         </p>
       </Card>
     </div>

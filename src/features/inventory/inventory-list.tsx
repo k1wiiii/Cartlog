@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useOptimistic, useState, useTransition } from "react";
 import { Toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
-import { updateItemStatus } from "./actions";
+import { updateItemCategory, updateItemStatus } from "./actions";
+import { addInventoryItemToList } from "@/features/shopping-list/actions";
 import type { InventoryItem } from "./queries";
 import type { InventoryCategory, InventoryStatus } from "./schema";
 
@@ -24,25 +25,27 @@ const STATUSES: Array<{ status: InventoryStatus; label: string; on: string; edge
   { status: "finished", label: "Finished", on: "bg-stone-500 text-white ring-stone-500", edge: "border-l-stone-300" },
 ];
 
-type StatusChange = { id: string; status: InventoryStatus };
+type Change = { id: string; status: InventoryStatus } | { id: string; category: InventoryCategory };
 
 export function InventoryList({ items }: { items: InventoryItem[] }) {
   // `items` comes from the server. While a status change is in flight, the
   // optimistic list shows it straight away; when the server answers, the
   // page refreshes with the saved state. If the save fails, React drops the
   // optimistic change, so the item goes back to what it was.
-  const [shown, showStatus] = useOptimistic(items, (state, change: StatusChange) =>
-    state.map((item) => (item.id === change.id ? { ...item, status: change.status } : item)),
+  const [shown, showChange] = useOptimistic(items, (state, change: Change) =>
+    state.map((item) => (item.id === change.id ? { ...item, ...change } : item)),
   );
   const [, startTransition] = useTransition();
   const [query, setQuery] = useState("");
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: "error" | "info" } | null>(null);
+  // Items added to the shopping list from here (shown as "On the list").
+  const [addedToList, setAddedToList] = useState<ReadonlySet<string>>(new Set());
   const closeToast = useCallback(() => setToast(null), []);
 
   function changeStatus(item: InventoryItem, status: InventoryStatus) {
     if (item.status === status) return;
     startTransition(async () => {
-      showStatus({ id: item.id, status });
+      showChange({ id: item.id, status });
       let error: string | null = null;
       try {
         const result = await updateItemStatus(item.id, status);
@@ -53,7 +56,45 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
       // The list now shows the status the server has, which may not be the
       // one it had when tapped (someone else may have changed it), so the
       // message doesn't claim either.
-      if (error) setToast(`Couldn't change “${item.name}”. ${error}`);
+      if (error) setToast({ message: `Couldn't change “${item.name}”. ${error}`, tone: "error" });
+    });
+  }
+
+  function changeCategory(item: InventoryItem, category: InventoryCategory) {
+    if (item.category === category) return;
+    startTransition(async () => {
+      showChange({ id: item.id, category });
+      let error: string | null = null;
+      try {
+        const result = await updateItemCategory(item.id, category);
+        if (!result.ok) error = result.error;
+      } catch {
+        error = "We couldn't reach the server.";
+      }
+      if (error) setToast({ message: `Couldn't move “${item.name}”. ${error}`, tone: "error" });
+    });
+  }
+
+  // One tap: put this item on the shared shopping list. Only its id is sent;
+  // the server checks it belongs to this household and copies the name.
+  function addToList(item: InventoryItem) {
+    setAddedToList((s) => new Set(s).add(item.id)); // shows "On the list" at once
+    startTransition(async () => {
+      let error: string | null = null;
+      try {
+        const result = await addInventoryItemToList({ inventoryItemId: item.id });
+        if (!result.ok) error = result.error;
+      } catch {
+        error = "We couldn't reach the server.";
+      }
+      if (error) {
+        setAddedToList((s) => {
+          const next = new Set(s);
+          next.delete(item.id);
+          return next;
+        });
+        setToast({ message: `Couldn't add “${item.name}” to the list. ${error}`, tone: "error" });
+      }
     });
   }
 
@@ -116,7 +157,14 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
               </h2>
               <ul className="space-y-3">
                 {group.map((item) => (
-                  <InventoryRow key={item.id} item={item} onChange={(status) => changeStatus(item, status)} />
+                  <InventoryRow
+                    key={item.id}
+                    item={item}
+                    onList={addedToList.has(item.id)}
+                    onChange={(status) => changeStatus(item, status)}
+                    onCategory={(next) => changeCategory(item, next)}
+                    onAddToList={() => addToList(item)}
+                  />
                 ))}
               </ul>
             </section>
@@ -124,12 +172,24 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
         })
       )}
 
-      {toast && <Toast message={toast} onClose={closeToast} />}
+      {toast && <Toast message={toast.message} tone={toast.tone} onClose={closeToast} />}
     </div>
   );
 }
 
-function InventoryRow({ item, onChange }: { item: InventoryItem; onChange: (status: InventoryStatus) => void }) {
+function InventoryRow({
+  item,
+  onList,
+  onChange,
+  onCategory,
+  onAddToList,
+}: {
+  item: InventoryItem;
+  onList: boolean;
+  onChange: (status: InventoryStatus) => void;
+  onCategory: (category: InventoryCategory) => void;
+  onAddToList: () => void;
+}) {
   const current = STATUSES.find((s) => s.status === item.status) ?? STATUSES[0];
   const finished = item.status === "finished";
   return (
@@ -157,6 +217,37 @@ function InventoryRow({ item, onChange }: { item: InventoryItem; onChange: (stat
             </button>
           );
         })}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <label className="flex min-h-11 items-center gap-2 text-sm text-stone-600">
+          <span>Kept in</span>
+          <select
+            value={item.category}
+            onChange={(e) => onCategory(e.target.value as InventoryCategory)}
+            aria-label={`Where ${item.name} is kept`}
+            className="min-h-11 rounded-xl bg-white px-3 text-base text-stone-900 ring-1 ring-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+          >
+            {GROUPS.map((g) => (
+              <option key={g.category} value={g.category}>
+                {g.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {item.status !== "available" &&
+          (onList ? (
+            <span className="ml-auto inline-flex min-h-11 items-center px-2 text-base font-medium text-emerald-800">
+              ✓ On the list
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onAddToList}
+              className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-xl bg-emerald-50 px-4 text-base font-semibold text-emerald-900 ring-1 ring-emerald-200 hover:bg-emerald-100"
+            >
+              <span aria-hidden>+</span> Shopping list
+            </button>
+          ))}
       </div>
     </li>
   );

@@ -25,3 +25,10 @@ export const inventoryItemsSchema = z
     }),
   )
   .max(200);
+
+// updateItemCategory(itemId, newCategory): where the item is kept. Also
+// sorts its spending in reports.
+export const updateItemCategorySchema = z.strictObject({
+  itemId: z.uuid({ error: "Invalid item" }),
+  newCategory: z.enum(INVENTORY_CATEGORIES, { error: "Choose pantry, fridge, freezer or not sorted" }),
+});

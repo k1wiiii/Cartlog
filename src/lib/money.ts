@@ -13,9 +13,38 @@ export function parseMoneyToCents(input: string | number): number | null {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
-// 1235 -> "$12.35" (or another currency's symbol).
-export function formatCents(cents: number, currency = "SGD", locale = "en-SG") {
-  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(cents / 100);
+// Whole cents as a BigInt, from a number, a BigInt or a string of digits
+// (e.g. "299999999997" from a report). Throws on anything else, including
+// a non-integer number: money must already be whole cents.
+export function toCentsBigInt(cents: number | bigint | string): bigint {
+  if (typeof cents === "bigint") return cents;
+  if (typeof cents === "number") {
+    if (!Number.isSafeInteger(cents)) throw new RangeError(`Not a whole number of cents: ${cents}`);
+    return BigInt(cents);
+  }
+  if (!/^-?\d{1,30}$/.test(cents)) throw new RangeError(`Not a whole number of cents: ${cents}`);
+  return BigInt(cents);
+}
+
+// 1235 -> "12.35", -5 -> "-0.05": exact, by integer division (no floats).
+export function centsToDecimalString(cents: number | bigint | string): string {
+  const value = toCentsBigInt(cents);
+  const negative = value < BigInt(0);
+  const abs = negative ? -value : value;
+  const whole = abs / BigInt(100);
+  const fraction = String(abs % BigInt(100)).padStart(2, "0");
+  return `${negative ? "-" : ""}${whole}.${fraction}`;
+}
+
+// 1235 -> "$12.35" (or another currency's symbol). Intl formats the exact
+// decimal STRING, so amounts are never divided as floating point numbers and
+// stay exact even beyond Number's safe range.
+export function formatCents(cents: number | bigint | string, currency = "SGD", locale = "en-SG") {
+  const exact = centsToDecimalString(cents);
+  // Intl.NumberFormat accepts decimal strings and formats them exactly.
+  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(
+    exact as unknown as number,
+  );
 }
 
 // 1235 -> "12.35", for pre-filling input fields.
