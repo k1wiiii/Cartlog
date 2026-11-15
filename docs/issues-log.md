@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+8. **2026-11-17 · New `purchases` tables "not found in the schema cache" after running the SQL.** Supabase's API couldn't see the tables yet (the script hadn't applied, or the API hadn't refreshed).
+   **Fix:** Checked with `select to_regclass('public.purchases');`, then re-ran the file or ran `notify pgrst, 'reload schema';`.
+
 7. **2026-11-16 · Invitations feature missing in Supabase; SQL Editor said `relation "users" already exists`.** The Phase 1 SQL file was run again instead of the new invitations file, so nothing new was created.
    **Fix:** Run `supabase/migrations/20261116000000_invitations.sql` (each migration file once, oldest first).
 
