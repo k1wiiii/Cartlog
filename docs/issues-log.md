@@ -2,6 +2,15 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+34. **2026-11-15 · `vercel link` appended `.env*` to `.gitignore` after our `!.env.example` line, which would re-ignore the example file.**
+   **Fix:** Kept only its `.vercel` line; added `.vercelignore` so CLI deploys never upload `.env*` or `backups/`.
+
+33. **2026-11-15 · The Vercel Supabase integration copied admin secrets into the project (service_role, secret key, JWT secret, `POSTGRES_*` password and URLs).** The app never uses them.
+   **Fix:** Removed all 10 from Vercel (the CLI needs `--confirm-name` for each). Only the URL and anon/publishable keys remain.
+
+32. **2026-11-15 · `vercel` wasn't found in a terminal opened before the CLI was installed (it reads PATH only when it opens).**
+   **Fix:** Reload PATH in that window or open a new terminal; `npx vercel@latest` also works.
+
 31. **2026-11-15 · The Supabase CLI's `--db-url` flag is deprecated (removed in v4).**
    **Fix:** The backup script uses `--remote=<url>`, checked against the CLI reference.
 

@@ -50,3 +50,6 @@ next-env.d.ts
 
 # Database backups (contain all household data) - never commit
 /backups/
+
+# Vercel CLI link to the project (vercel link)
+.vercel

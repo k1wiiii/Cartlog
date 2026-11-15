@@ -1,0 +1,8 @@
+# Never upload local secrets or backups when deploying with the Vercel CLI.
+# Production values live in Vercel's Environment Variables (docs/deployment.md).
+.env*
+!.env.example
+backups/
+.vercel/
+node_modules/
+.next/
