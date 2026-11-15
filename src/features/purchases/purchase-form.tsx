@@ -6,7 +6,10 @@ import { Alert, Button, Field } from "@/components/ui";
 import { centsToInput, formatCents, parseMoneyToCents } from "@/lib/money";
 import { randomId } from "@/lib/random-id";
 import { lineTotalCents, sumCents } from "./calc";
-import { savePurchase } from "./actions";
+import { savePurchase, type DuplicatePurchase } from "./actions";
+import { saveReceiptPurchase } from "@/features/receipts/actions";
+import { formatDate } from "@/lib/format";
+import type { FieldFlags } from "@/features/receipts/prefill";
 
 type Row = { key: string; name: string; quantity: string; price: string };
 type Errors = Record<string, string>;
@@ -14,25 +17,63 @@ type Errors = Record<string, string>;
 const emptyRow = (key: string): Row => ({ key, name: "", quantity: "1", price: "" });
 const isBlank = (r: Row) => r.name.trim() === "" && r.price.trim() === "" && ["", "1"].includes(r.quantity.trim());
 
+export type PurchaseFormInitial = {
+  store: string;
+  date: string;
+  total: string;
+  rows: Array<{ name: string; quantity: string; price: string }>;
+  // Fields a receipt scan wasn't sure about ("store", "r0.price", ...).
+  flags?: FieldFlags;
+};
+
+const fieldId = (key: string) => {
+  const m = key.match(/^(r\d+)\.(\w+)$/);
+  return m ? `item-${m[1]}-${m[2]}` : `field-${key}`;
+};
+
 export function PurchaseForm({
   today,
   currency,
   initialRequestId,
+  initial,
+  imageUrl,
+  onStartAnother,
+  startAnotherLabel = "Add another purchase",
 }: {
   today: string;
   currency: string;
   initialRequestId: string;
+  initial?: PurchaseFormInitial; // pre-filled values, e.g. from a scanned receipt
+  imageUrl?: string; // the scanned receipt photo's path in the private bucket
+  onStartAnother?: () => void; // replaces the built-in "add another" reset
+  startAnotherLabel?: string;
 }) {
   const [requestId, setRequestId] = useState(initialRequestId);
-  const [store, setStore] = useState("");
-  const [date, setDate] = useState(today);
-  const [total, setTotal] = useState("");
+  const [store, setStore] = useState(initial?.store ?? "");
+  const [date, setDate] = useState(initial?.date ?? today);
+  const [total, setTotal] = useState(initial?.total ?? "");
   // Row keys are simple counters so server and browser render identical ids.
-  const nextKey = useRef(1);
+  const nextKey = useRef(Math.max(1, initial?.rows.length ?? 0));
   const newRow = () => emptyRow(`r${nextKey.current++}`);
-  const [rows, setRows] = useState<Row[]>(() => [emptyRow("r0")]);
+  const [rows, setRows] = useState<Row[]>(() =>
+    initial && initial.rows.length > 0
+      ? initial.rows.map((r, i) => ({ key: `r${i}`, ...r }))
+      : [emptyRow("r0")],
+  );
+  // Scan flags the person has dealt with (edited the field or tapped "Looks right").
+  const flags = initial?.flags ?? {};
+  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
+  const markChecked = (...keys: string[]) =>
+    setChecked((prev) => (keys.every((k) => prev.has(k)) ? prev : new Set([...prev, ...keys])));
+  const flagFor = (key: string) => (checked.has(key) ? undefined : flags[key]);
+  // Required flags still open, in the order they appear on screen.
+  const openFlags = ["store", "date", "total", ...rows.flatMap((r) => ["name", "quantity", "price"].map((f) => `${r.key}.${f}`))]
+    .filter((key) => flags[key]?.required && !checked.has(key));
+  // Set when the server finds a purchase with the same store, date and total.
+  const [duplicate, setDuplicate] = useState<DuplicatePurchase | "unknown" | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [flagsBlocked, setFlagsBlocked] = useState(false); // Save was tapped with flags still open
   const [saved, setSaved] = useState<{ store: string; totalCents: number } | null>(null);
   const [isPending, startTransition] = useTransition();
   const submitting = useRef(false); // blocks a second tap before React re-renders
@@ -48,6 +89,7 @@ export function PurchaseForm({
 
   // Row editing ---------------------------------------------------------------
   function updateRow(key: string, patch: Partial<Row>) {
+    markChecked(...Object.keys(patch).map((field) => `${key}.${field}`));
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
   function addRow() {
@@ -63,7 +105,13 @@ export function PurchaseForm({
   // Submit --------------------------------------------------------------------
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    submit(false);
+  }
+
+  // confirmDuplicate = true after the person says "save anyway".
+  function submit(confirmDuplicate: boolean) {
     if (submitting.current || isPending) return;
+    setDuplicate(null);
 
     // Quick checks so people get instant feedback; the server re-validates everything.
     const filled = rows.filter((r) => !isBlank(r));
@@ -81,15 +129,27 @@ export function PurchaseForm({
     });
     setErrors(local);
     setFormError(null);
+    setFlagsBlocked(false);
     if (Object.keys(local).length > 0) {
       setFormError("Please check the highlighted fields.");
+      return;
+    }
+    if (openFlags.length > 0) {
+      // Values the scan couldn't read must be looked at before saving.
+      setFlagsBlocked(true);
+      const first = document.getElementById(fieldId(openFlags[0]));
+      first?.scrollIntoView({ behavior: "smooth", block: "center" });
+      first?.focus({ preventScroll: true });
       return;
     }
 
     submitting.current = true;
     startTransition(async () => {
       try {
-        const result = await savePurchase({
+        const save = imageUrl ? saveReceiptPurchase : savePurchase;
+        const result = await save({
+          ...(imageUrl ? { imageUrl } : {}),
+          ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
           clientRequestId: requestId,
           store,
           date,
@@ -104,6 +164,10 @@ export function PurchaseForm({
 
         if (result.ok) {
           setSaved({ store: store.trim(), totalCents: totalCents ?? 0 });
+          return;
+        }
+        if (result.duplicateWarning) {
+          setDuplicate(result.duplicate ?? "unknown");
           return;
         }
 
@@ -130,6 +194,7 @@ export function PurchaseForm({
   }
 
   function startAnother() {
+    if (onStartAnother) return onStartAnother();
     setRequestId(randomId()); // a new purchase needs a new request id
     setStore("");
     setDate(today);
@@ -138,6 +203,7 @@ export function PurchaseForm({
     setErrors({});
     setFormError(null);
     setSaved(null);
+    setDuplicate(null);
   }
 
   // Saved screen ----------------------------------------------------------------
@@ -151,7 +217,7 @@ export function PurchaseForm({
         </p>
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
           <Button type="button" onClick={startAnother}>
-            Add another purchase
+            {startAnotherLabel}
           </Button>
           <Link
             href="/"
@@ -167,13 +233,27 @@ export function PurchaseForm({
   // Form ---------------------------------------------------------------------
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-5 pb-4">
-      {formError ? <Alert tone="error">{formError}</Alert> : null}
+      {formError ? (
+        <Alert tone="error">{formError}</Alert>
+      ) : flagsBlocked && openFlags.length > 0 ? (
+        // Updates live, and disappears once every highlighted field is checked.
+        <Alert tone="error">
+          Please check {openFlags.length === 1 ? "the highlighted field" : `the ${openFlags.length} highlighted fields`}:
+          fix {openFlags.length === 1 ? "it" : "them"}, or tap “Looks right”.
+        </Alert>
+      ) : null}
 
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5 sm:p-6">
         <Field
+          id={fieldId("store")}
           label="Store name"
           value={store}
-          onChange={(e) => setStore(e.target.value)}
+          onChange={(e) => {
+            setStore(e.target.value);
+            markChecked("store");
+          }}
+          warning={flagFor("store")?.message}
+          onConfirm={flags.store?.required ? () => markChecked("store") : undefined}
           maxLength={120}
           autoComplete="off"
           placeholder="e.g. FairPrice"
@@ -181,18 +261,30 @@ export function PurchaseForm({
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
+            id={fieldId("date")}
             label="Date"
             type="date"
             value={date}
             max={today}
             min="2000-01-01"
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              setDate(e.target.value);
+              markChecked("date");
+            }}
+            warning={flagFor("date")?.message}
+            onConfirm={flags.date?.required ? () => markChecked("date") : undefined}
             error={errors.date}
           />
           <Field
+            id={fieldId("total")}
             label={`Total amount (${currency})`}
             value={total}
-            onChange={(e) => setTotal(e.target.value)}
+            onChange={(e) => {
+              setTotal(e.target.value);
+              markChecked("total");
+            }}
+            warning={flagFor("total")?.message}
+            onConfirm={flags.total?.required ? () => markChecked("total") : undefined}
             inputMode="decimal"
             autoComplete="off"
             placeholder="0.00"
@@ -229,17 +321,23 @@ export function PurchaseForm({
                       autoComplete="off"
                       placeholder="e.g. Fresh milk 1L"
                       error={errors[`${row.key}.name`]}
+                      warning={flagFor(`${row.key}.name`)?.message}
+                      onConfirm={flags[`${row.key}.name`]?.required ? () => markChecked(`${row.key}.name`) : undefined}
                     />
                   </div>
                   <Field
+                    id={fieldId(`${row.key}.quantity`)}
                     label="Qty"
                     value={row.quantity}
                     onChange={(e) => updateRow(row.key, { quantity: e.target.value })}
                     inputMode="decimal"
                     autoComplete="off"
                     error={errors[`${row.key}.quantity`]}
+                    warning={flagFor(`${row.key}.quantity`)?.message}
+                    onConfirm={flags[`${row.key}.quantity`]?.required ? () => markChecked(`${row.key}.quantity`) : undefined}
                   />
                   <Field
+                    id={fieldId(`${row.key}.price`)}
                     label="Price each"
                     value={row.price}
                     onChange={(e) => updateRow(row.key, { price: e.target.value })}
@@ -247,6 +345,8 @@ export function PurchaseForm({
                     autoComplete="off"
                     placeholder="0.00"
                     error={errors[`${row.key}.price`]}
+                    warning={flagFor(`${row.key}.price`)?.message}
+                    onConfirm={flags[`${row.key}.price`]?.required ? () => markChecked(`${row.key}.price`) : undefined}
                   />
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-3">
@@ -302,7 +402,33 @@ export function PurchaseForm({
           <p className="text-sm font-medium text-emerald-800">✓ Items add up to the total</p>
         ) : null}
 
-        <Button type="submit" disabled={isPending} aria-busy={isPending} className="w-full">
+        {openFlags.length > 0 ? (
+          <p className="text-base font-medium text-amber-800">
+            ⚠️ {openFlags.length} highlighted {openFlags.length === 1 ? "field needs" : "fields need"} checking before you save
+          </p>
+        ) : null}
+
+        {duplicate ? (
+          <div role="alert" className="space-y-3 rounded-xl bg-amber-50 px-4 py-3 text-amber-950 ring-1 ring-amber-300">
+            <p className="text-base font-semibold">⚠️ This may already be saved</p>
+            <p className="text-sm">
+              {duplicate === "unknown"
+                ? "A purchase from the same store, on the same date, with the same total already exists."
+                : `${duplicate.store ?? "A purchase"} · ${formatDate(duplicate.date)} · ${money(duplicate.totalCents)} was already added.`}{" "}
+              Save this one too only if it&apos;s a separate purchase.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button type="button" onClick={() => submit(true)} disabled={isPending} className="sm:flex-1">
+                Yes, save it anyway
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setDuplicate(null)} className="sm:flex-1">
+                Don&apos;t save
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        <Button type="submit" disabled={isPending || duplicate !== null} aria-busy={isPending} className="w-full">
           {isPending ? (
             <span className="inline-flex items-center gap-2">
               <span aria-hidden className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />

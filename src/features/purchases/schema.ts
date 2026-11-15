@@ -7,6 +7,9 @@ import { parseMoneyToCents } from "@/lib/money";
 
 const MAX_CENTS = 99_999_999_999; // matches the database CHECK constraints
 const QUANTITY_RE = /^\d{1,5}(\.\d{1,3})?$/; // up to 99999.999, 3 decimals
+// A photo in the private receipts bucket: <household_id>/<yyyy>/<uuid>.<ext>
+// (the server action also checks the household part matches the session).
+export const RECEIPT_PATH_RE = /^[0-9a-f-]{36}\/\d{4}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 
 const money = (label: string) =>
   z
@@ -87,10 +90,17 @@ export function createPurchaseSchema(options: { today?: string } = {}) {
         .refine((d) => d <= today, "Date can't be in the future"),
       total: money("Total").refine((cents) => cents > 0, "Total must be more than 0"),
       items: z.array(lineItem).min(1, "Add at least one item").max(200, "A purchase can have at most 200 items"),
+      // Receipt photo this purchase was scanned from (only when creating).
+      imageUrl: z.string().regex(RECEIPT_PATH_RE, "Invalid receipt photo").optional(),
+      // true = the person confirmed this isn't a duplicate of an existing purchase.
+      confirmDuplicate: z.boolean().optional(),
     })
     .superRefine((data, ctx) => {
       if (!data.purchaseId && !data.clientRequestId) {
         ctx.addIssue({ code: "custom", path: ["clientRequestId"], message: "Missing request id" });
+      }
+      if (data.purchaseId && data.imageUrl) {
+        ctx.addIssue({ code: "custom", path: ["imageUrl"], message: "A purchase's photo can't be changed" });
       }
       const ids = data.items.map((i) => i.id).filter(Boolean);
       if (new Set(ids).size !== ids.length) {

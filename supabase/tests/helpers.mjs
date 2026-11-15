@@ -22,6 +22,31 @@ export async function createTestDb() {
     grant execute on function auth.uid() to anon, authenticated;
     -- Supabase's default broad grants, which the migrations must narrow:
     alter default privileges in schema public grant all on tables to anon, authenticated;
+
+    -- Minimal stand-in for Supabase Storage (same shape and grants as the
+    -- real storage.buckets / storage.objects, and the same foldername()).
+    create schema storage;
+    grant usage on schema storage to anon, authenticated;
+    create table storage.buckets (
+      id text primary key, name text not null, public boolean default false,
+      file_size_limit bigint, allowed_mime_types text[]
+    );
+    create table storage.objects (
+      id uuid primary key default gen_random_uuid(),
+      bucket_id text references storage.buckets (id),
+      name text, owner uuid default auth.uid(),
+      unique (bucket_id, name)
+    );
+    alter table storage.objects enable row level security;
+    grant all on storage.objects to anon, authenticated;
+    grant select on storage.buckets to anon, authenticated;
+    create function storage.foldername(name text) returns text[] language plpgsql immutable as $$
+    declare _parts text[];
+    begin
+      select string_to_array(name, '/') into _parts;
+      return _parts[1:array_length(_parts, 1) - 1];
+    end $$;
+    grant execute on function storage.foldername(text) to anon, authenticated;
   `);
   for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
     await db.exec(readFileSync(join(migrationsDir, file), "utf8"));

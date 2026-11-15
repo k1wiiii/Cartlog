@@ -11,10 +11,12 @@ const newKey = () => `22222222-2222-2222-2222-${String(++n).padStart(12, "0")}`;
 
 const item = (name, total, extra = {}) => ({ item_name: name, quantity: 1, unit_price_cents: total, line_total_cents: total, ...extra });
 
+// These tests reuse the same store/date/total, so they confirm duplicates
+// (the duplicate check has its own tests in purchase-receipt-image.test.mjs).
 async function save(user, { household = H, purchaseId = null, key = newKey(), store = "FairPrice", date = "2026-11-10", total = 1000, items }) {
   return as(db, user, async () => {
     try {
-      const r = await rows(db, "select * from public.save_purchase($1, $2, $3, $4, $5, $6, $7)", [
+      const r = await rows(db, "select * from public.save_purchase($1, $2, $3, $4, $5, $6, $7, null, true)", [
         household, purchaseId, purchaseId ? null : key, store, date, total, JSON.stringify(items),
       ]);
       return { ok: true, ...r[0] };

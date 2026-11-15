@@ -12,7 +12,7 @@ Family Groceries: a mobile-friendly app for one household to see what groceries 
    ```bash
    npm install
    ```
-3. Copy `.env.example` to `.env.local` and fill in your Supabase project URL and public anon/publishable key. Never use the service_role/secret key.
+3. Copy `.env.example` to `.env.local` and fill in your Supabase project URL and public anon/publishable key. Never use the service_role/secret key. For receipt scanning, also set `RECEIPT_AI_BASE_URL`, `RECEIPT_AI_API_KEY` and `RECEIPT_AI_MODEL` (server only, no `NEXT_PUBLIC_`).
 4. In the Supabase SQL Editor, run each file in `supabase/migrations/` once, oldest first.
 5. In Supabase → Authentication → URL Configuration, set Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/callback` to Redirect URLs.
 6. Start the app:
@@ -44,6 +44,7 @@ src/
       page.tsx            / : home
       household/          /household: members and invites
       purchases/new/      /purchases/new: add a purchase
+      purchases/scan/     /purchases/scan: scan a receipt photo
     layout.tsx            Root HTML layout, fonts, page title
     globals.css           Global styles (Tailwind)
   features/               The logic behind each feature
@@ -51,6 +52,7 @@ src/
     household/            Create-household action and form, member queries
     invitations/          Invite links: create, cancel, accept
     purchases/            Purchase form, validation (Zod) and save action
+    receipts/             Receipt upload, photo checks, AI extraction (server only)
   components/ui/          Shared building blocks: Button, Card, Field, Alert
   lib/supabase/           Supabase clients for browser, server and proxy
   proxy.ts                Runs before every request: refreshes the session,

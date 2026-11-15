@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+10. **2026-11-15 · Scan review: Save didn't jump to item fields that needed checking.** The field-ID pattern lost its backslashes (`/^(rd+).(w+)$/`) when edited by a script.
+   **Fix:** Restored `/^(r\d+)\.(\w+)$/` in `purchase-form.tsx` and checked it in the browser.
+
 9. **2026-11-18 · Optional "unit price" was rejected as missing ("expected nonoptional").** In Zod 4, a field built with `.transform()` is required unless `.optional()` comes before the transform.
    **Fix:** `z.union([...]).optional().transform(...)` in `src/features/purchases/schema.ts`.
 
