@@ -17,3 +17,10 @@ body {
   color: var(--foreground);
   font-family: var(--font-forum), Georgia, serif;
 }
+
+/* The "Cartlog" title: Elephant if the device has it, else a free lookalike
+   (Abril Fatface, loaded in app/layout.tsx). */
+.font-brand {
+  font-family: Elephant, "Elephant Regular", var(--font-brand-fallback), Georgia, serif;
+  letter-spacing: 0.01em;
+}

@@ -223,10 +223,6 @@ export function ScanPanel({ onScanned }: { onScanned: (scan: ScannedReceipt) => 
         <Button type="button" className="min-h-14 w-full text-lg" onClick={() => inputRef.current?.click()}>
           📷 Take or choose a photo
         </Button>
-        <p className="text-center text-sm text-stone-500">
-          Next, you can adjust the edges. We straighten, crop and sharpen the receipt for you.
-          {" "}Items you&apos;ve already entered are kept; the receipt&apos;s items are added after them.
-        </p>
       </Card>
 
       {error && (

@@ -63,7 +63,10 @@ function RangePicker({ presets, from, to }: { presets: ReturnType<typeof presets
   const active = presets.find((p) => p.from === from && p.to === to)?.key;
   return (
     <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
-      <nav aria-label="Date range" className="flex gap-2 overflow-x-auto pb-1">
+      {/* The pills' rings are drawn just outside each pill, so the scroller
+          gets a little padding (pulled back with -m-1) to keep them from being
+          clipped, plus extra right padding so the last pill scrolls fully into view. */}
+      <nav aria-label="Date range" className="-m-1 flex gap-2 overflow-x-auto whitespace-nowrap p-1 pe-4 pb-2 [scrollbar-width:thin]">
         {presets.map((p) => (
           <Link
             key={p.key}

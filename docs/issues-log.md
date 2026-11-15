@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+39. **2026-11-15 · The Spending date pills clipped the right edge of the last pill: Tailwind `ring-1` is drawn outside the element, and the `overflow-x-auto` scroller cut it off.**
+   **Fix:** Gave the scroller `p-1` (pulled back with `-m-1`), extra right padding (`pe-4`) and `whitespace-nowrap`.
+
 38. **2026-11-15 · Setting `RECEIPT_READER=ai` on Vercel made the live app read receipts with the AI only, but the goal was Azure for reading plus the AI for names.**
    **Fix:** Removed `RECEIPT_READER` and redeployed; added `tidy-names.ts`, which sends only Azure's item lines to the AI model to tidy them, keeping Azure's names if it fails.
 

@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import Link from "next/link";
+import { HouseholdMenu } from "@/components/household-menu";
 import { MainNav } from "@/components/main-nav";
 import { requireHousehold } from "@/features/auth/session";
 import { signOut } from "@/features/auth/actions";
@@ -24,15 +26,10 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
     <>
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2">
-          <p className="min-w-0 truncate text-lg font-bold text-stone-900">{household.name}</p>
-          <form action={signOut}>
-            <button
-              type="submit"
-              className="min-h-11 rounded-xl px-4 text-base font-medium text-stone-700 ring-1 ring-stone-300 hover:bg-stone-50"
-            >
-              Sign out
-            </button>
-          </form>
+          <Link href="/" className="font-brand shrink-0 text-2xl text-emerald-800">
+            Cartlog
+          </Link>
+          <HouseholdMenu householdName={household.name} role={household.role} signOut={signOut} />
         </div>
         <MainNav />
       </header>

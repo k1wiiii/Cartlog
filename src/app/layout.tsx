@@ -1,11 +1,21 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
-import { Forum } from "next/font/google";
+import { Abril_Fatface, Forum } from "next/font/google";
 import "./globals.css";
 
 // Forum is used for every word in the app (it has one weight, 400).
 const forum = Forum({
   variable: "--font-forum",
+  weight: "400",
+  subsets: ["latin"],
+});
+
+// The "Cartlog" title is in Elephant. Elephant is a commercial font that
+// can't be bundled with the app, so it's used when the device has it (e.g.
+// Windows with Office); everywhere else (phones) Abril Fatface, a free
+// lookalike in the same fat-face style, is served from this site.
+const brand = Abril_Fatface({
+  variable: "--font-brand-fallback",
   weight: "400",
   subsets: ["latin"],
 });
@@ -27,7 +37,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // would have no nonce and its scripts would be blocked.
   await connection();
   return (
-    <html lang="en" className={`${forum.variable} h-full antialiased`}>
+    <html lang="en" className={`${forum.variable} ${brand.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

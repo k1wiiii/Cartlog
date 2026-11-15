@@ -44,12 +44,12 @@ src/
       join/[token]/       /join/...: accept a household invite
     (app)/                Screens inside the app (sign-in + household required)
       layout.tsx          Checks the session, shows the header
-      page.tsx            / : home
+      page.tsx            / : home: the inventory (what's at home)
       household/          /household: members and invites
       purchases/new/      /purchases/new: add a purchase (scan a receipt, type it, or both)
       purchases/scan/     old address; redirects to /purchases/new?mode=scan
       list/               /list: the shared shopping list
-      inventory/          /inventory: what's at home
+      inventory/          old address; redirects to /
       reports/            /reports: spending by store and month
       error.tsx           "Something went wrong" inside the app (keeps the header)
     layout.tsx            Root HTML layout, fonts, page title
