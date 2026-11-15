@@ -22,11 +22,12 @@ test("itemId must be a uuid, and nothing else may be sent", () => {
   );
 });
 
-test("inventory names are tidied and limited; categories checked", () => {
-  const r = inventoryItemsSchema.parse([{ name: "  Fresh   Milk " }, { name: "x".repeat(130), category: "fridge" }]);
+test("inventory names are tidied and limited; nothing but a name is accepted", () => {
+  const r = inventoryItemsSchema.parse([{ name: "  Fresh   Milk " }, { name: "x".repeat(130) }]);
   assert.deepEqual(r[0], { name: "Fresh Milk" });
   assert.equal(r[1].name.length, 120);
   assert.equal(inventoryItemsSchema.safeParse([{ name: "   " }]).success, false);
-  assert.equal(inventoryItemsSchema.safeParse([{ name: "Rice", category: "garage" }]).success, false);
+  // Categories (pantry, fridge...) were removed: sending one is refused.
+  assert.equal(inventoryItemsSchema.safeParse([{ name: "Rice", category: "pantry" }]).success, false);
   assert.equal(inventoryItemsSchema.safeParse(Array.from({ length: 201 }, () => ({ name: "x" }))).success, false);
 });

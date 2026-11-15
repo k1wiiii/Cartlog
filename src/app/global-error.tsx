@@ -2,7 +2,11 @@
 
 import "./globals.css";
 import { useEffect } from "react";
+import { Forum } from "next/font/google";
 import { referenceOf } from "@/components/route-error";
+
+// Same font as the rest of the app (this page replaces the root layout).
+const forum = Forum({ variable: "--font-forum", weight: "400", subsets: ["latin"] });
 
 // Last line of defence: an error in the root layout itself. It replaces the
 // whole document, so it brings its own <html>, <body> and styles, and uses
@@ -18,7 +22,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   const reference = referenceOf(error);
 
   return (
-    <html lang="en">
+    <html lang="en" className={forum.variable}>
       <body className="flex min-h-screen items-center justify-center bg-stone-50 px-4 font-sans text-stone-900">
         <title>Something went wrong · Family Groceries</title>
         <main role="alert" className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-black/5">

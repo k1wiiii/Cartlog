@@ -1,12 +1,11 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import type { InventoryCategory, InventoryStatus } from "./schema";
+import type { InventoryStatus } from "./schema";
 
 export type InventoryItem = {
   id: string;
   name: string;
-  category: InventoryCategory;
   status: InventoryStatus;
   lastPurchasedDate: string | null; // YYYY-MM-DD
 };
@@ -17,7 +16,7 @@ export async function getInventory(householdId: string): Promise<InventoryItem[]
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("inventory_items")
-    .select("id, name, category, status, last_purchased_date")
+    .select("id, name, status, last_purchased_date")
     .eq("household_id", householdId)
     .order("name", { ascending: true })
     .limit(1000);
@@ -27,7 +26,6 @@ export async function getInventory(householdId: string): Promise<InventoryItem[]
   return (data ?? []).map((row) => ({
     id: row.id,
     name: row.name,
-    category: row.category as InventoryCategory,
     status: row.status as InventoryStatus,
     lastPurchasedDate: row.last_purchased_date,
   }));

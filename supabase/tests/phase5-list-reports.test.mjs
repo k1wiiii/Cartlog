@@ -177,11 +177,7 @@ async function savePurchase(user, household, { store, date, total, items }) {
 const report = (user, household, from, to) =>
   as(db, user, async () => (await rows(db, "select public.spending_report($1, $2, $3) as r", [household, from, to]))[0].r);
 
-test("the report adds up exactly, by store, category and month", async () => {
-  // Milk is in the fridge; rice in the pantry; bananas aren't in the inventory.
-  await as(db, ALICE, () =>
-    rows(db, "insert into public.inventory_items (household_id, name, category) values ($1, 'Fresh milk', 'fridge'), ($1, 'Rice', 'pantry')", [H]),
-  );
+test("the report adds up exactly, by store and month", async () => {
   // FairPrice: milk 3.45 + rice 12.90 - 1.00 line discount = 15.35 paid.
   await savePurchase(ALICE, H, {
     store: "FairPrice", date: "2026-10-03", total: 1535,
@@ -215,25 +211,15 @@ test("the report adds up exactly, by store, category and month", async () => {
   const store = Object.fromEntries(r.by_store.map((s) => [s.store ?? "(none)", s.amount_cents]));
   assert.deepEqual(store, { FairPrice: "1565", "Sheng Siong": "450", "(none)": "777" });
 
-  const cat = Object.fromEntries(r.by_category.map((c) => [c.category, c.amount_cents]));
-  // fridge: milk 345. pantry: rice 1190 + 500. unsorted: bananas 30.
-  // adjustments: -50 (bill-wide) + 777 (no items) = 727.
-  assert.deepEqual(cat, { fridge: "345", pantry: "1690", unsorted: "30", adjustments: "727" });
-  const sum = r.by_category.reduce((acc, c) => acc + BigInt(c.amount_cents), 0n);
-  assert.equal(sum, BigInt(r.total_cents)); // categories add up to the total exactly
+  // No category breakdown any more (inventory categories were removed).
+  assert.equal(r.by_category, undefined);
+  assert.equal(r.line_count, 6); // milk + rice, 3 x bananas, Sheng Siong rice (the store-less purchase has none)
+  const sum = r.by_store.reduce((acc, s) => acc + BigInt(s.amount_cents), 0n);
+  assert.equal(sum, BigInt(r.total_cents)); // stores add up to the total exactly
 
   assert.deepEqual(r.by_month, [{ month: "2026-10", amount_cents: "2792", purchase_count: 6 }]);
   assert.equal(r.by_store[0].store, "FairPrice");
   assert.equal(r.by_store[0].share_bp, "5605"); // 1565 / 2792 = 56.05%
-});
-
-test("re-sorting an inventory item re-sorts its past spending, without touching purchases", async () => {
-  await as(db, ALICE, () => rows(db, "update public.inventory_items set category = 'freezer' where household_id = $1 and name = 'Fresh milk'", [H]));
-  const r = await report(ALICE, H, "2026-10-01", "2026-10-31");
-  const cat = Object.fromEntries(r.by_category.map((c) => [c.category, c.amount_cents]));
-  assert.equal(cat.freezer, "345");
-  assert.equal(cat.fridge, undefined);
-  assert.equal(r.total_cents, "2792");
 });
 
 test("very large totals stay exact (beyond what a float can hold to the cent)", async () => {
@@ -255,7 +241,7 @@ test("the report is only for your own household, with a sensible date range", as
   const empty = await report(ALICE, H, "2020-01-01", "2020-01-31");
   assert.equal(empty.total_cents, "0");
   assert.deepEqual(empty.by_store, []);
-  assert.deepEqual(empty.by_category, []);
+  assert.deepEqual(empty.by_month, []);
 });
 
 test("deleting a purchase never touches the shopping list, and the reverse", async () => {

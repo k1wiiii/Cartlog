@@ -98,7 +98,8 @@ test("if the names or inventory part fails, the purchase isn't saved either", as
   const r = await saveReceipt(ALICE, {
     image,
     items: [line("Bread", 1000)],
-    inventory: [{ name: "Bread", category: "garage" }], // invalid category: the inventory step fails
+    // Over the 200-item limit: the inventory step fails (invalid_items).
+    inventory: Array.from({ length: 201 }, (_, i) => ({ name: `Bread ${i}` })),
   });
   assert.equal(r.ok, false);
   assert.equal((await rows(db, "select count(*)::int as c from public.purchases where household_id=$1", [H]))[0].c, before);

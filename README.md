@@ -46,11 +46,11 @@ src/
       layout.tsx          Checks the session, shows the header
       page.tsx            / : home
       household/          /household: members and invites
-      purchases/new/      /purchases/new: add a purchase
-      purchases/scan/     /purchases/scan: scan a receipt photo
+      purchases/new/      /purchases/new: add a purchase (scan a receipt, type it, or both)
+      purchases/scan/     old address; redirects to /purchases/new?mode=scan
       list/               /list: the shared shopping list
       inventory/          /inventory: what's at home
-      reports/            /reports: spending by category, store and month
+      reports/            /reports: spending by store and month
       error.tsx           "Something went wrong" inside the app (keeps the header)
     layout.tsx            Root HTML layout, fonts, page title
     error.tsx             "Something went wrong" for pages outside the app

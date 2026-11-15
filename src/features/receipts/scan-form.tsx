@@ -1,13 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Alert, Button, Card } from "@/components/ui";
-import { PurchaseForm } from "@/features/purchases/purchase-form";
-import { randomId } from "@/lib/random-id";
 import { MAX_RECEIPT_BYTES } from "@/lib/request-limits";
 import { scanReceipt, type ScanResult } from "./actions";
-import { prefillFromExtraction } from "./prefill";
 import { CornerEditor } from "./scanner/corner-editor";
 import { encodeJpeg, loadPhoto, nextFrame } from "./scanner/browser";
 import { findReceiptCorners, fullFrame, scanReceipt as cleanUpReceipt, type Gray } from "./scanner/process";
@@ -35,15 +31,20 @@ async function simplePhoto(file: File): Promise<Blob> {
   }
 }
 
-type Scanned = Extract<ScanResult, { ok: true }> & { requestId: string };
+// A receipt that was read: what the reader found, plus the cleaned-up photo
+// (for a local preview; the server already has its own copy at receiptPath).
+export type ScannedReceipt = Extract<ScanResult, { ok: true }> & { photo: Blob };
 type Adjusting = { gray: Gray; previewUrl: string; quad: Quad; detected: boolean; fileName: string };
 type Stage = "opening" | "cleaning" | "reading";
 
-export function ScanForm({ today, currency }: { today: string; currency: string }) {
+// Camera / upload: take or choose a photo, adjust its edges, clean it up and
+// read it. When it's read, onScanned gets the result and this goes back to
+// "take a photo", ready for another receipt. The items themselves are
+// reviewed and saved in the purchase form (see PurchaseEntry).
+export function ScanPanel({ onScanned }: { onScanned: (scan: ScannedReceipt) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
   const [adjusting, setAdjusting] = useState<Adjusting | null>(null);
-  const [scanned, setScanned] = useState<Scanned | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null); // the cleaned image, local only
   const [stage, setStage] = useState<Stage>("opening");
@@ -62,7 +63,6 @@ export function ScanForm({ today, currency }: { today: string; currency: string 
 
   function reset() {
     setAdjusting(null);
-    setScanned(null);
     setError(null);
     setPhotoUrl(null);
   }
@@ -135,60 +135,14 @@ export function ScanForm({ today, currency }: { today: string; currency: string 
     try {
       const result = await scanReceipt(formData);
       if (result.ok) {
-        // A fresh request id per receipt, so retries of THIS save are safe.
-        setScanned({ ...result, requestId: randomId() });
+        onScanned({ ...result, photo });
+        setPhotoUrl(null); // ready for the next photo
       } else {
         setError(result.error);
       }
     } catch {
       setError("Something went wrong sending the photo. Try again, or enter the purchase manually.");
     }
-  }
-
-  // Review step: the reading, pre-filled into the normal purchase form.
-  if (scanned) {
-    const prefill = prefillFromExtraction(scanned.extraction, today, scanned.knownNames);
-    const notes = prefill.notes; // field problems are highlighted on the fields
-    return (
-      <div className="space-y-4">
-        <Card className="space-y-3">
-          <h2 className="text-lg font-semibold text-stone-900">Check the details, then save</h2>
-          <p className="text-base text-stone-600">
-            We filled this in from your photo. Fix anything that&apos;s wrong before saving.
-          </p>
-          {notes.length > 0 && (
-            <ul className="space-y-1 rounded-xl bg-amber-50 px-4 py-3 text-base text-amber-900 ring-1 ring-amber-200">
-              {notes.map((note) => (
-                <li key={note}>⚠️ {note}</li>
-              ))}
-            </ul>
-          )}
-          {photoUrl && (
-            <details className="rounded-xl ring-1 ring-stone-200">
-              <summary className="min-h-11 cursor-pointer px-4 py-2.5 text-base font-medium text-stone-700">
-                Show scanned receipt
-              </summary>
-              {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
-              <img src={photoUrl} alt="Your scanned receipt" className="mx-auto max-h-[70vh] w-auto rounded-b-xl" />
-            </details>
-          )}
-          <Button type="button" variant="secondary" className="w-full" onClick={reset}>
-            Scan a different photo
-          </Button>
-        </Card>
-
-        <PurchaseForm
-          key={scanned.receiptPath}
-          today={today}
-          currency={currency}
-          initialRequestId={scanned.requestId}
-          initial={prefill}
-          imageUrl={scanned.receiptPath}
-          onStartAnother={reset}
-          startAnotherLabel="Scan another receipt"
-        />
-      </div>
-    );
   }
 
   // Working: opening, cleaning up, or uploading and reading.
@@ -261,7 +215,8 @@ export function ScanForm({ today, currency }: { today: string; currency: string 
           type="file"
           name="receipt"
           accept="image/*"
-          capture="environment"
+          // No `capture` attribute: phones then offer both "Take photo" and
+          // the photo library / camera roll, instead of forcing the camera.
           className="sr-only"
           onChange={onPick}
         />
@@ -270,6 +225,7 @@ export function ScanForm({ today, currency }: { today: string; currency: string 
         </Button>
         <p className="text-center text-sm text-stone-500">
           Next, you can adjust the edges. We straighten, crop and sharpen the receipt for you.
+          {" "}Items you&apos;ve already entered are kept; the receipt&apos;s items are added after them.
         </p>
       </Card>
 
@@ -279,12 +235,6 @@ export function ScanForm({ today, currency }: { today: string; currency: string 
           <Button type="button" variant="secondary" className="w-full" onClick={() => inputRef.current?.click()}>
             Try another photo
           </Button>
-          <Link
-            href="/purchases/new"
-            className="flex min-h-12 items-center justify-center rounded-xl bg-white px-5 text-base font-semibold text-stone-800 ring-1 ring-stone-300 hover:bg-stone-50"
-          >
-            Enter manually instead
-          </Link>
         </div>
       )}
     </div>

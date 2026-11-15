@@ -2,6 +2,18 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+38. **2026-11-15 · Setting `RECEIPT_READER=ai` on Vercel made the live app read receipts with the AI only, but the goal was Azure for reading plus the AI for names.**
+   **Fix:** Removed `RECEIPT_READER` and redeployed; added `tidy-names.ts`, which sends only Azure's item lines to the AI model to tidy them, keeping Azure's names if it fails.
+
+37. **2026-11-15 · The merged purchase form called `setErrors` while merging a scan before that state was declared (temporal dead zone crash).**
+   **Fix:** Moved the merge-during-render block below every `useState` in `purchase-form.tsx`.
+
+36. **2026-11-15 · Merging Scan into `/purchases/new` would have hit the 1 MB request limit: receipt uploads now post to that page, but only `/purchases/scan` was allowed 5 MB.**
+   **Fix:** Added `/purchases/new` to `UPLOAD_PATHS` in `request-limits.ts`, with a test.
+
+35. **2026-11-15 · After switching the font in `globals.css`, the dev server kept serving the old CSS, even after a restart.**
+   **Fix:** Stopped the dev server, deleted the `.next` folder, started it again.
+
 34. **2026-11-15 · `vercel link` appended `.env*` to `.gitignore` after our `!.env.example` line, which would re-ignore the example file.**
    **Fix:** Kept only its `.vercel` line; added `.vercelignore` so CLI deploys never upload `.env*` or `backups/`.
 

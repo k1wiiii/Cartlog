@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { centsToDecimalString, formatCents, parseMoneyToCents, toCentsBigInt } from "./money";
+import { centsToDecimalString, formatCents, parseMoneyToCents, splitCentsProportionally, toCentsBigInt } from "./money";
 
 test("cents become an exact decimal string", () => {
   assert.equal(centsToDecimalString(1235), "12.35");
@@ -32,4 +32,20 @@ test("parsing typed amounts is unchanged", () => {
   assert.equal(parseMoneyToCents("12.35"), 1235);
   assert.equal(parseMoneyToCents("0.1"), 10);
   assert.equal(parseMoneyToCents("1.234"), null);
+});
+
+test("a discount is split by weight in whole cents that add up exactly", () => {
+  // $5 off a $10 / $20 / $30 bill: 0.8333... per $1, rounded by largest remainder.
+  const shares = splitCentsProportionally(500, [1000, 2000, 3000]);
+  assert.deepEqual(shares, [83, 167, 250]);
+  assert.equal(shares.reduce((s, c) => s + c, 0), 500);
+  // Leftover cents: equal remainders go to the earlier item.
+  assert.deepEqual(splitCentsProportionally(100, [1, 1, 1]), [34, 33, 33]);
+  // A zero-weight item (price unknown) gets nothing.
+  assert.deepEqual(splitCentsProportionally(10, [0, 500]), [0, 10]);
+  // The whole amount: each share equals its weight.
+  assert.deepEqual(splitCentsProportionally(675, [500, 175]), [500, 175]);
+  // Nothing to split, or nothing to split by.
+  assert.deepEqual(splitCentsProportionally(0, [100, 200]), [0, 0]);
+  assert.deepEqual(splitCentsProportionally(100, [0, 0]), [0, 0]);
 });

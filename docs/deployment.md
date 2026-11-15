@@ -52,10 +52,11 @@ it's left out rather than loosening the policy.
 | `NEXT_PUBLIC_SITE_URL` | ✅ `http://localhost:3000` | ✅ **Required in production**: `https://<your domain>` with no trailing slash. The app refuses to build email links without it. | Yes |
 | `AZURE_DOCINT_ENDPOINT` | optional (receipt scanning) | ✅ if scanning with Azure; mark **Sensitive** | **No**, server only |
 | `AZURE_DOCINT_KEY` | optional | ✅ if scanning with Azure; mark **Sensitive** | **No** |
-| `RECEIPT_AI_BASE_URL` | optional (AI receipt reader) | ✅ if used; **Sensitive** | **No** |
+| `RECEIPT_AI_BASE_URL` | optional: AI model that tidies Azure's item names (and backup reader) | ✅ if used; **Sensitive** | **No** |
 | `RECEIPT_AI_API_KEY` | optional | ✅ if used; **Sensitive** | **No** |
 | `RECEIPT_AI_MODEL` | optional | ✅ if used | **No** |
-| `RECEIPT_READER` | optional: `azure` or `ai` to force one | optional | No |
+| `RECEIPT_READER` | optional: `azure` or `ai` to force one. Leave unset to read with Azure and tidy names with the AI | ❌ leave unset | No |
+| `RECEIPT_TIDY_NAMES` | optional: `0` turns the AI name tidy-up off | optional | No |
 | `RECEIPT_NO_FALLBACK` | test kit only | ❌ don't set | No |
 
 **Never set these anywhere in the app, locally or on Vercel:**
@@ -73,7 +74,7 @@ Notes:
 ## 3. Going live, step by step
 
 ### Supabase (production project)
-1. **Run every migration in `supabase/migrations/`, oldest first**, in the SQL Editor (12 files, `20261115…` to `20261126…`). Each one is a single transaction: it either fully applies or changes nothing.
+1. **Run every migration in `supabase/migrations/`, oldest first**, in the SQL Editor (13 files, `20261115…` to `20261127…`). Each one is a single transaction: it either fully applies or changes nothing. `20261127000000_drop_inventory_category.sql` deletes the inventory `category` column and the "By category" report: run it only after the code that no longer uses categories is deployed, and take a backup first.
 2. **Authentication → URL Configuration**
    - Site URL: `https://<your domain>`
    - Redirect URLs: `https://<your domain>/auth/callback` (keep `http://localhost:3000/auth/callback` only while you still develop against this project)
@@ -94,7 +95,7 @@ Notes:
 5. Sign up with a real email, create the household, invite the family from **Household**.
 
 ### Before inviting the family (checklist)
-- [ ] All 12 migrations run on the production Supabase project
+- [ ] All 13 migrations run on the production Supabase project
 - [ ] Supabase Site URL + Redirect URL set to the production domain
 - [ ] Vercel env vars set; `NEXT_PUBLIC_SITE_URL` is the https domain
 - [ ] No service_role key or DB password anywhere in Vercel

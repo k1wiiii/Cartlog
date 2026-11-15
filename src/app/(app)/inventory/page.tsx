@@ -11,7 +11,7 @@ export default function InventoryPage() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-stone-900">What&apos;s at home</h1>
-        <p className="mt-1 text-base text-stone-600">Tap a status to update it for everyone in your household.</p>
+        <p className="mt-1 text-base text-stone-600">Slide a status to update it for everyone: green = available, yellow = running low, grey = finished.</p>
       </div>
       <Suspense fallback={<InventorySkeleton />}>
         <InventoryContent />

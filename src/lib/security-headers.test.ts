@@ -50,6 +50,9 @@ test("the other security headers are present; HSTS only in production", () => {
 test("request size: 5 MB on the upload page, 1 MB elsewhere, and the size must be declared", () => {
   const five = MAX_REQUEST_BODY.bytes;
   assert.deepEqual(checkRequestBody("POST", "/purchases/scan", String(five), null), { ok: true });
+  // The unified add-purchase page uploads photos too.
+  assert.deepEqual(checkRequestBody("POST", "/purchases/new", String(five), null), { ok: true });
+  assert.equal(checkRequestBody("POST", "/purchases/new", String(five + 1), null).ok, false);
   assert.equal(checkRequestBody("POST", "/purchases/scan", String(five + 1), null).ok, false);
   assert.equal(checkRequestBody("POST", "/list", String(1024 * 1024 + 1), null).ok, false);
   assert.deepEqual(checkRequestBody("POST", "/list", "2000", null), { ok: true });

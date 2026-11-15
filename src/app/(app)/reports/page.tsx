@@ -113,15 +113,6 @@ function RangePicker({ presets, from, to }: { presets: ReturnType<typeof presets
   );
 }
 
-const CATEGORY_LABELS: Record<string, { label: string; icon: string }> = {
-  pantry: { label: "Pantry", icon: "🥫" },
-  fridge: { label: "Fridge", icon: "🧊" },
-  freezer: { label: "Freezer", icon: "❄️" },
-  unassigned: { label: "Not sorted yet", icon: "📦" },
-  unsorted: { label: "Not in inventory", icon: "🛍️" },
-  adjustments: { label: "Bill discounts & other", icon: "🧾" },
-};
-
 function ReportView({ report }: { report: SpendingReport }) {
   const money = (cents: string) => formatCents(cents, report.currency);
   const sameDay = report.from === report.to;
@@ -134,7 +125,7 @@ function ReportView({ report }: { report: SpendingReport }) {
           No purchases between {formatDate(report.from)} and {formatDate(report.to)}.
         </p>
         <Link
-          href="/purchases/scan"
+          href="/purchases/new?mode=scan"
           className="inline-flex min-h-12 items-center justify-center rounded-xl bg-emerald-700 px-5 text-base font-semibold text-white hover:bg-emerald-800"
         >
           📷 Scan a receipt
@@ -156,31 +147,6 @@ function ReportView({ report }: { report: SpendingReport }) {
         </p>
       </section>
 
-      {/* By category */}
-      <Breakdown
-        id="by-category"
-        title="By category"
-        rows={report.byCategory.map((c) => {
-          const known = CATEGORY_LABELS[c.category] ?? { label: c.category, icon: "•" };
-          return {
-            key: c.category,
-            label: `${known.icon} ${known.label}`,
-            amount: money(c.amountCents),
-            shareBp: c.shareBp,
-            detail: c.category === "adjustments" ? "Receipt total minus its items" : `${c.lineCount} ${c.lineCount === 1 ? "item" : "items"}`,
-            negative: c.amountCents.startsWith("-"),
-          };
-        })}
-        footnote={
-          <>
-            Categories come from where items are kept in your{" "}
-            <Link href="/inventory" className="font-medium text-emerald-800 underline">
-              inventory
-            </Link>
-            . Sorting an item there updates past spending too.
-          </>
-        }
-      />
 
       {/* By store */}
       <Breakdown

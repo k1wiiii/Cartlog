@@ -5,10 +5,12 @@ const MB = 1024 * 1024;
 // The largest request body the app accepts, anywhere: 5 MB.
 export const MAX_REQUEST_BODY = { bytes: 5 * MB, label: "5mb" } as const;
 
-// Every other request is small (forms, JSON). Only the receipt scan page
-// uploads photos, so everything else gets a much smaller allowance.
+// Every other request is small (forms, JSON). Only the add-purchase page
+// uploads receipt photos (its Server Action posts to the page's own path),
+// so everything else gets a much smaller allowance. /purchases/scan now
+// redirects there, but stays listed for tabs still open on the old address.
 export const MAX_SMALL_REQUEST_BODY = 1 * MB;
-const UPLOAD_PATHS = ["/purchases/scan"];
+const UPLOAD_PATHS = ["/purchases/new", "/purchases/scan"];
 
 // The receipt photo itself: below the 5 MB request cap (multipart adds a
 // little) and below Vercel's 4.5 MB function request limit.

@@ -1,31 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useOptimistic, useState, useTransition } from "react";
+import { createElement, useCallback, useOptimistic, useState, useTransition } from "react";
+import { Ban, BatteryLow, Check, ListPlus, Search, type LucideIcon } from "lucide-react";
 import { Toast } from "@/components/ui";
 import { formatDate } from "@/lib/format";
-import { updateItemCategory, updateItemStatus } from "./actions";
+import { updateItemStatus } from "./actions";
 import { addInventoryItemToList } from "@/features/shopping-list/actions";
 import type { InventoryItem } from "./queries";
-import type { InventoryCategory, InventoryStatus } from "./schema";
+import type { InventoryStatus } from "./schema";
 
-// Groups in the order they're shown. "unassigned" collects what hasn't been
-// put in a place yet (everything added from a receipt starts there).
-const GROUPS: Array<{ category: InventoryCategory; title: string; icon: string }> = [
-  { category: "pantry", title: "Pantry", icon: "🥫" },
-  { category: "fridge", title: "Fridge", icon: "🧊" },
-  { category: "freezer", title: "Freezer", icon: "❄️" },
-  { category: "unassigned", title: "Not sorted yet", icon: "📦" },
+// Colour-coded so the list can be scanned at a glance: green = available,
+// yellow = running low, grey = finished. `thumb` is the slider's coloured
+// knob, `slot` moves it to that status's third of the track.
+const STATUSES: Array<{ status: InventoryStatus; label: string; thumb: string; slot: string; text: string; Icon: LucideIcon }> = [
+  { status: "available", label: "Available", thumb: "bg-emerald-500", slot: "translate-x-0", text: "text-emerald-700", Icon: Check },
+  { status: "running_low", label: "Running low", thumb: "bg-amber-400", slot: "translate-x-full", text: "text-amber-700", Icon: BatteryLow },
+  { status: "finished", label: "Finished", thumb: "bg-stone-400", slot: "translate-x-[200%]", text: "text-stone-500", Icon: Ban },
 ];
 
-// Colour-coded so the list can be scanned at a glance.
-const STATUSES: Array<{ status: InventoryStatus; label: string; on: string; edge: string }> = [
-  { status: "available", label: "Available", on: "bg-emerald-600 text-white ring-emerald-600", edge: "border-l-emerald-500" },
-  { status: "running_low", label: "Running low", on: "bg-amber-400 text-amber-950 ring-amber-400", edge: "border-l-amber-400" },
-  { status: "finished", label: "Finished", on: "bg-stone-500 text-white ring-stone-500", edge: "border-l-stone-300" },
-];
-
-type Change = { id: string; status: InventoryStatus } | { id: string; category: InventoryCategory };
+type Change = { id: string; status: InventoryStatus };
 
 export function InventoryList({ items }: { items: InventoryItem[] }) {
   // `items` comes from the server. While a status change is in flight, the
@@ -57,21 +51,6 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
       // one it had when tapped (someone else may have changed it), so the
       // message doesn't claim either.
       if (error) setToast({ message: `Couldn't change “${item.name}”. ${error}`, tone: "error" });
-    });
-  }
-
-  function changeCategory(item: InventoryItem, category: InventoryCategory) {
-    if (item.category === category) return;
-    startTransition(async () => {
-      showChange({ id: item.id, category });
-      let error: string | null = null;
-      try {
-        const result = await updateItemCategory(item.id, category);
-        if (!result.ok) error = result.error;
-      } catch {
-        error = "We couldn't reach the server.";
-      }
-      if (error) setToast({ message: `Couldn't move “${item.name}”. ${error}`, tone: "error" });
     });
   }
 
@@ -107,7 +86,7 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
         <div aria-hidden className="text-5xl">🧺</div>
         <p className="text-lg text-stone-700">Nothing here yet. Items from the receipts you scan appear here.</p>
         <Link
-          href="/purchases/scan"
+          href="/purchases/new?mode=scan"
           className="inline-flex min-h-12 items-center justify-center rounded-xl bg-emerald-700 px-5 text-base font-semibold text-white hover:bg-emerald-800"
         >
           📷 Scan a receipt
@@ -117,15 +96,13 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="space-y-1">
         <label htmlFor="inventory-search" className="sr-only">
           Search the inventory
         </label>
         <div className="relative">
-          <span aria-hidden className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-stone-400">
-            🔍
-          </span>
+          <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-400" />
           <input
             id="inventory-search"
             type="search"
@@ -146,30 +123,38 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
           No items match “{query.trim()}”.
         </p>
       ) : (
-        GROUPS.map(({ category, title, icon }) => {
-          const group = matches.filter((item) => item.category === category);
-          if (group.length === 0) return null;
-          return (
-            <section key={category} aria-labelledby={`group-${category}`} className="space-y-3">
-              <h2 id={`group-${category}`} className="flex items-baseline gap-2 px-1 text-lg font-semibold text-stone-900">
-                <span aria-hidden>{icon}</span> {title}
-                <span className="text-sm font-normal text-stone-500">{group.length}</span>
-              </h2>
-              <ul className="space-y-3">
-                {group.map((item) => (
-                  <InventoryRow
-                    key={item.id}
-                    item={item}
-                    onList={addedToList.has(item.id)}
-                    onChange={(status) => changeStatus(item, status)}
-                    onCategory={(next) => changeCategory(item, next)}
-                    onAddToList={() => addToList(item)}
-                  />
-                ))}
-              </ul>
-            </section>
-          );
-        })
+        // One list, A to Z. If a very narrow phone can't fit the columns, the
+        // table scrolls sideways inside this box (never the whole page), with
+        // the item name pinned on the left.
+        <div className="-mx-4 overflow-x-auto sm:mx-0 sm:rounded-2xl sm:shadow-sm sm:ring-1 sm:ring-black/5">
+          <table className="w-full min-w-[320px] border-collapse bg-white text-left">
+            <caption className="sr-only">Everything at home, A to Z</caption>
+            <thead>
+              <tr className="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                <th scope="col" className="sticky left-0 z-10 bg-white py-2 pl-4 pr-2 font-semibold">
+                  Item
+                </th>
+                <th scope="col" className="px-2 py-2 font-semibold">
+                  Status
+                </th>
+                <th scope="col" className="py-2 pl-2 pr-4 text-right font-semibold">
+                  <span className="sr-only">Shopping list</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {matches.map((item) => (
+                <InventoryRow
+                  key={item.id}
+                  item={item}
+                  onList={addedToList.has(item.id)}
+                  onChange={(status) => changeStatus(item, status)}
+                  onAddToList={() => addToList(item)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {toast && <Toast message={toast.message} tone={toast.tone} onClose={closeToast} />}
@@ -181,74 +166,86 @@ function InventoryRow({
   item,
   onList,
   onChange,
-  onCategory,
   onAddToList,
 }: {
   item: InventoryItem;
   onList: boolean;
   onChange: (status: InventoryStatus) => void;
-  onCategory: (category: InventoryCategory) => void;
   onAddToList: () => void;
 }) {
   const current = STATUSES.find((s) => s.status === item.status) ?? STATUSES[0];
   const finished = item.status === "finished";
   return (
-    <li className={`rounded-2xl border-l-8 bg-white p-4 shadow-sm ring-1 ring-black/5 ${current.edge}`}>
-      <div className="mb-3">
-        <p className={`text-lg font-semibold ${finished ? "text-stone-400 line-through" : "text-stone-900"}`}>{item.name}</p>
-        <p className="text-sm text-stone-500">
-          {item.lastPurchasedDate ? `Last bought ${formatDate(item.lastPurchasedDate)}` : "Not bought yet"}
-        </p>
-      </div>
-      <div role="group" aria-label={`Status of ${item.name}`} className="grid grid-cols-3 gap-2">
-        {STATUSES.map(({ status, label, on }) => {
-          const selected = item.status === status;
-          return (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => onChange(status)}
-              className={`min-h-12 rounded-xl px-2 text-sm font-semibold ring-1 transition-colors sm:text-base ${
-                selected ? on : "bg-white text-stone-700 ring-stone-300 hover:bg-stone-50"
-              }`}
-            >
-              {label}
-            </button>
-          );
-        })}
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <label className="flex min-h-11 items-center gap-2 text-sm text-stone-600">
-          <span>Kept in</span>
-          <select
-            value={item.category}
-            onChange={(e) => onCategory(e.target.value as InventoryCategory)}
-            aria-label={`Where ${item.name} is kept`}
-            className="min-h-11 rounded-xl bg-white px-3 text-base text-stone-900 ring-1 ring-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          >
-            {GROUPS.map((g) => (
-              <option key={g.category} value={g.category}>
-                {g.title}
-              </option>
-            ))}
-          </select>
-        </label>
+    <tr className="border-b border-stone-100 last:border-b-0">
+      {/* Item: pinned on the left when the table scrolls sideways. */}
+      <th scope="row" className="sticky left-0 z-10 bg-white py-2 pl-4 pr-2 align-middle font-normal">
+        <span
+          className={`block break-words text-base font-semibold leading-tight transition-colors duration-300 ease-in-out ${
+            finished ? "text-stone-400 line-through" : "text-stone-900"
+          }`}
+        >
+          {item.name}
+        </span>
+        <span className="mt-0.5 block text-xs leading-tight text-stone-500">
+          <span className={`font-semibold transition-colors duration-300 ease-in-out ${current.text}`}>{current.label}</span>
+          {" · "}
+          {item.lastPurchasedDate ? formatDate(item.lastPurchasedDate) : "Not bought yet"}
+        </span>
+      </th>
+
+      {/* Status: a 3-position slider. Each third is a button; the coloured
+          knob glides (position and colour together) to the chosen one. */}
+      <td className="w-[136px] px-2 py-2 align-middle">
+        <div
+          role="group"
+          aria-label={`Status of ${item.name}`}
+          className="relative grid h-10 w-[120px] grid-cols-3 rounded-full bg-stone-100 p-1 ring-1 ring-inset ring-stone-200"
+        >
+          <span
+            aria-hidden
+            className={`absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full shadow-sm transition-all duration-300 ease-in-out motion-reduce:transition-none ${current.thumb} ${current.slot}`}
+          />
+          {STATUSES.map(({ status, label, Icon }) => {
+            const selected = item.status === status;
+            return (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={selected}
+                aria-label={label}
+                title={label}
+                onClick={() => onChange(status)}
+                className={`relative z-10 flex items-center justify-center rounded-full transition-all duration-300 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 active:scale-90 ${
+                  selected ? (status === "running_low" ? "text-amber-950" : "text-white") : "text-stone-400 hover:text-stone-600"
+                }`}
+              >
+                {createElement(Icon, { "aria-hidden": true, className: "h-4 w-4", strokeWidth: 2.5 })}
+              </button>
+            );
+          })}
+        </div>
+      </td>
+
+      {/* Shopping list */}
+      <td className="w-14 py-2 pl-2 pr-4 text-right align-middle">
         {item.status !== "available" &&
           (onList ? (
-            <span className="ml-auto inline-flex min-h-11 items-center px-2 text-base font-medium text-emerald-800">
-              ✓ On the list
+            <span className="inline-flex h-10 items-center gap-1 text-sm font-semibold text-emerald-700" title="On the shopping list">
+              <Check aria-hidden className="h-4 w-4" strokeWidth={2.5} />
+              <span className="sr-only">{item.name} is on the shopping list</span>
             </span>
           ) : (
             <button
               type="button"
               onClick={onAddToList}
-              className="ml-auto inline-flex min-h-11 items-center gap-1 rounded-xl bg-emerald-50 px-4 text-base font-semibold text-emerald-900 ring-1 ring-emerald-200 hover:bg-emerald-100"
+              aria-label={`Add ${item.name} to the shopping list`}
+              title="Add to the shopping list"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200 transition-colors duration-300 ease-in-out hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
-              <span aria-hidden>+</span> Shopping list
+              <ListPlus aria-hidden className="h-5 w-5" />
             </button>
           ))}
-      </div>
-    </li>
+      </td>
+    </tr>
   );
 }

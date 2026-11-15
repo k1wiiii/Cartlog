@@ -1,7 +1,34 @@
 "use client";
 
-import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { createElement, useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import {
+  Apple,
+  Banana,
+  Beef,
+  Carrot,
+  Check,
+  Cherry,
+  Citrus,
+  Coffee,
+  Cookie,
+  Croissant,
+  CupSoda,
+  Drumstick,
+  Egg,
+  Fish,
+  Grape,
+  Milk,
+  Plus,
+  Salad,
+  ShoppingBasket,
+  ShoppingCart,
+  StickyNote,
+  Trash2,
+  Wheat,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Toast } from "@/components/ui";
 import {
   addInventoryItemToList,
@@ -44,6 +71,69 @@ function applyChange(items: ShoppingListItem[], change: Change): ShoppingListIte
 
 const isTemp = (id: string) => id.startsWith("temp:");
 const REFRESH_EVERY_MS = 30_000;
+
+// --- Look and feel ------------------------------------------------------------
+
+// Pastel tiles, like the category grid in the design. Each item always gets
+// the same colour (picked from its name).
+const TILE_TONES = [
+  "bg-[#53B175]/10 border-[#53B175]/40 text-[#3E8E5C]",
+  "bg-[#F8A44C]/10 border-[#F8A44C]/50 text-[#C97A26]",
+  "bg-[#F7A593]/15 border-[#F7A593]/60 text-[#C6604A]",
+  "bg-[#D3B0E0]/20 border-[#D3B0E0]/70 text-[#8E5BA3]",
+  "bg-[#FDE598]/25 border-[#FDE598] text-[#A7861C]",
+  "bg-[#B7DFF5]/25 border-[#B7DFF5] text-[#3F86AD]",
+] as const;
+
+function toneFor(name: string) {
+  let sum = 0;
+  for (const ch of nameKey(name)) sum = (sum + ch.charCodeAt(0)) % 997;
+  return TILE_TONES[sum % TILE_TONES.length];
+}
+
+// A friendly icon for common groceries; a basket for everything else.
+const ICONS: [RegExp, LucideIcon][] = [
+  [/milk|yogh?urt|cheese|butter|cream/, Milk],
+  [/egg/, Egg],
+  [/bread|bun|croissant|bagel|loaf/, Croissant],
+  [/apple/, Apple],
+  [/banana/, Banana],
+  [/orange|lemon|lime|citrus/, Citrus],
+  [/grape/, Grape],
+  [/cherr|berr/, Cherry],
+  [/carrot/, Carrot],
+  [/salad|lettuce|spinach|cabbage|kale|veg|broccoli|cucumber/, Salad],
+  [/fish|salmon|tuna|prawn|shrimp/, Fish],
+  [/chicken|drumstick|wing/, Drumstick],
+  [/beef|pork|mutton|lamb|meat|steak|bacon|ham|sausage/, Beef],
+  [/rice|flour|oat|noodle|pasta|cereal|wheat/, Wheat],
+  [/coffee|tea\b|milo/, Coffee],
+  [/cookie|biscuit|snack|chip|chocolate/, Cookie],
+  [/coke|cola|soda|juice|drink|water|sprite|pepsi/, CupSoda],
+];
+
+function iconFor(name: string): LucideIcon {
+  const key = nameKey(name);
+  return ICONS.find(([pattern]) => pattern.test(key))?.[1] ?? ShoppingBasket;
+}
+
+function ItemTile({ name, size = "md", dimmed = false }: { name: string; size?: "md" | "lg"; dimmed?: boolean }) {
+  const box = size === "lg" ? "h-[88px] w-full rounded-[16px]" : "h-16 w-16 rounded-[14px]";
+  const icon = size === "lg" ? "h-10 w-10" : "h-7 w-7";
+  return (
+    <span
+      aria-hidden
+      className={`flex shrink-0 items-center justify-center border ${box} ${dimmed ? "border-[#E2E2E2] bg-[#F2F3F2] text-[#B3B3B3]" : toneFor(name)}`}
+    >
+      {createElement(iconFor(name), { className: icon, strokeWidth: 1.75 })}
+    </span>
+  );
+}
+
+const inputClass =
+  "h-[52px] w-full rounded-[15px] bg-[#F2F3F2] pl-12 pr-4 text-base font-medium text-[#181725] placeholder:font-normal placeholder:text-[#7C7C7C] focus:outline-none focus:ring-2 focus:ring-[#53B175]";
+
+// --- The list -------------------------------------------------------------------
 
 export function ShoppingList({ items, suggestions }: { items: ShoppingListItem[]; suggestions: ListSuggestion[] }) {
   const router = useRouter();
@@ -186,78 +276,36 @@ export function ShoppingList({ items, suggestions }: { items: ShoppingListItem[]
   const shownSuggestions = suggestions.filter((s) => !openNames.has(nameKey(s.name)));
 
   return (
-    <div className="space-y-6">
-      {/* Add an item */}
-      <form onSubmit={addTyped} noValidate className="space-y-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
-        <div className="space-y-1">
-          <label htmlFor="list-name" className="block text-base font-semibold text-stone-900">
-            Add an item
-          </label>
-          <input
-            ref={nameInput}
-            id="list-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Milk"
-            autoComplete="off"
-            enterKeyHint="done"
-            maxLength={120}
-            aria-invalid={fieldError ? true : undefined}
-            aria-describedby={fieldError ? "list-name-error" : undefined}
-            className="min-h-12 w-full rounded-xl bg-white px-4 text-base text-stone-900 ring-1 ring-stone-300 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-          {fieldError && (
-            <p id="list-name-error" className="text-sm font-medium text-red-700">
-              {fieldError}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <div className="flex-1">
-            <label htmlFor="list-note" className="sr-only">
-              Note (optional)
-            </label>
-            <input
-              id="list-note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Note (optional), e.g. 2 packs"
-              autoComplete="off"
-              maxLength={60}
-              className="min-h-12 w-full rounded-xl bg-white px-4 text-base text-stone-900 ring-1 ring-stone-300 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-            />
-          </div>
-          <button
-            type="submit"
-            className="min-h-12 rounded-xl bg-emerald-700 px-6 text-base font-semibold text-white hover:bg-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-          >
-            + Add
-          </button>
-        </div>
-      </form>
+    <div className="space-y-8 text-[#181725]">
+      <AddItemForm
+        name={name}
+        note={note}
+        fieldError={fieldError}
+        nameInput={nameInput}
+        onNameChange={setName}
+        onNoteChange={setNote}
+        onSubmit={addTyped}
+      />
 
       {/* One tap from the inventory */}
       {shownSuggestions.length > 0 && (
-        <section aria-labelledby="suggestions-heading" className="space-y-2">
-          <h2 id="suggestions-heading" className="px-1 text-lg font-semibold text-stone-900">
-            Running out at home
-          </h2>
-          <ul className="flex flex-wrap gap-2">
+        <section aria-labelledby="suggestions-heading" className="space-y-4">
+          <SectionHeading
+            id="suggestions-heading"
+            title="Running out at home"
+            action={
+              <button
+                type="button"
+                onClick={() => console.log("TODO: wire up")}
+                className="min-h-11 px-1 text-base font-semibold text-[#53B175] hover:text-[#3E8E5C] focus:outline-none focus-visible:underline"
+              >
+                See all
+              </button>
+            }
+          />
+          <ul className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
             {shownSuggestions.map((s) => (
-              <li key={s.inventoryItemId}>
-                <button
-                  type="button"
-                  onClick={() => addSuggestion(s)}
-                  aria-label={`Add ${s.name} to the list (${s.status === "finished" ? "finished" : "running low"})`}
-                  className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-base font-medium ring-1 ${
-                    s.status === "finished"
-                      ? "bg-stone-100 text-stone-800 ring-stone-300 hover:bg-stone-200"
-                      : "bg-amber-50 text-amber-950 ring-amber-300 hover:bg-amber-100"
-                  }`}
-                >
-                  <span aria-hidden className="text-lg font-bold">+</span> {s.name}
-                </button>
-              </li>
+              <SuggestionCard key={s.inventoryItemId} suggestion={s} onAdd={addSuggestion} />
             ))}
           </ul>
         </section>
@@ -265,15 +313,11 @@ export function ShoppingList({ items, suggestions }: { items: ShoppingListItem[]
 
       {/* To buy */}
       <section aria-labelledby="to-buy-heading" className="space-y-2">
-        <h2 id="to-buy-heading" className="flex items-baseline gap-2 px-1 text-lg font-semibold text-stone-900">
-          To buy <span className="text-sm font-normal text-stone-500">{toBuy.length}</span>
-        </h2>
+        <SectionHeading id="to-buy-heading" title="To buy" count={toBuy.length} />
         {toBuy.length === 0 ? (
-          <p className="rounded-2xl bg-white p-6 text-center text-base text-stone-600 ring-1 ring-black/5">
-            {inTrolley.length > 0 ? "All done! 🎉" : "The list is empty. Add what you need above."}
-          </p>
+          <EmptyState allDone={inTrolley.length > 0} />
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-[#E2E2E2] border-y border-[#E2E2E2]">
             {toBuy.map((item) => (
               <ListRow key={item.id} item={item} onCheck={setChecked} onRemove={remove} />
             ))}
@@ -284,27 +328,159 @@ export function ShoppingList({ items, suggestions }: { items: ShoppingListItem[]
       {/* Ticked off */}
       {inTrolley.length > 0 && (
         <section aria-labelledby="trolley-heading" className="space-y-2">
-          <div className="flex items-center justify-between gap-2 px-1">
-            <h2 id="trolley-heading" className="flex items-baseline gap-2 text-lg font-semibold text-stone-900">
-              In the trolley <span className="text-sm font-normal text-stone-500">{inTrolley.length}</span>
-            </h2>
-            <button
-              type="button"
-              onClick={clearTicked}
-              className="min-h-11 rounded-xl px-3 text-base font-medium text-stone-700 ring-1 ring-stone-300 hover:bg-stone-50"
-            >
-              Clear ticked
-            </button>
-          </div>
-          <ul className="space-y-2">
+          <SectionHeading id="trolley-heading" title="In the trolley" count={inTrolley.length} />
+          <ul className="divide-y divide-[#E2E2E2] border-y border-[#E2E2E2]">
             {inTrolley.map((item) => (
               <ListRow key={item.id} item={item} onCheck={setChecked} onRemove={remove} />
             ))}
           </ul>
+          <div className="pt-4">
+            <button
+              type="button"
+              onClick={clearTicked}
+              className="relative flex h-[60px] w-full items-center justify-center gap-2 rounded-[19px] bg-[#53B175] px-6 text-lg font-semibold text-white shadow-sm transition-colors hover:bg-[#489E67] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#53B175] focus-visible:ring-offset-2 active:scale-[0.99]"
+            >
+              <Trash2 aria-hidden className="h-5 w-5" strokeWidth={2.25} />
+              Clear ticked
+              <span className="absolute right-4 rounded-md bg-[#489E67] px-2 py-0.5 text-xs font-semibold">
+                {inTrolley.length}
+              </span>
+            </button>
+          </div>
         </section>
       )}
 
       {toast && <Toast message={toast.message} tone={toast.tone} onClose={closeToast} />}
+    </div>
+  );
+}
+
+// --- Pieces ---------------------------------------------------------------------
+
+function AddItemForm({
+  name,
+  note,
+  fieldError,
+  nameInput,
+  onNameChange,
+  onNoteChange,
+  onSubmit,
+}: {
+  name: string;
+  note: string;
+  fieldError: string | null;
+  nameInput: React.RefObject<HTMLInputElement | null>;
+  onNameChange: (value: string) => void;
+  onNoteChange: (value: string) => void;
+  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <form onSubmit={onSubmit} noValidate className="space-y-3">
+      <div className="space-y-1.5">
+        <label htmlFor="list-name" className="sr-only">
+          Add an item
+        </label>
+        <div className="relative">
+          <ShoppingCart aria-hidden className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#181725]" strokeWidth={2} />
+          <input
+            ref={nameInput}
+            id="list-name"
+            value={name}
+            onChange={(e) => onNameChange(e.target.value)}
+            placeholder="Add an item, e.g. Milk"
+            autoComplete="off"
+            enterKeyHint="done"
+            maxLength={120}
+            aria-invalid={fieldError ? true : undefined}
+            aria-describedby={fieldError ? "list-name-error" : undefined}
+            className={`${inputClass} ${fieldError ? "ring-2 ring-red-500" : ""}`}
+          />
+        </div>
+        {fieldError && (
+          <p id="list-name-error" className="px-1 text-sm font-medium text-red-700">
+            {fieldError}
+          </p>
+        )}
+      </div>
+      <div className="flex gap-3">
+        <div className="relative min-w-0 flex-1">
+          <label htmlFor="list-note" className="sr-only">
+            Note (optional)
+          </label>
+          <StickyNote aria-hidden className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#7C7C7C]" strokeWidth={2} />
+          <input
+            id="list-note"
+            value={note}
+            onChange={(e) => onNoteChange(e.target.value)}
+            placeholder="Note, e.g. 2 packs"
+            autoComplete="off"
+            maxLength={60}
+            className={inputClass}
+          />
+        </div>
+        <button
+          type="submit"
+          aria-label="Add to the list"
+          className="flex h-[52px] shrink-0 items-center justify-center gap-1.5 rounded-[17px] bg-[#53B175] px-5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#489E67] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#53B175] focus-visible:ring-offset-2 active:scale-95"
+        >
+          <Plus aria-hidden className="h-6 w-6" strokeWidth={2.5} />
+          <span className="hidden sm:inline">Add</span>
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function SectionHeading({ id, title, count, action }: { id: string; title: string; count?: number; action?: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <h2 id={id} className="flex items-baseline gap-2 text-2xl font-bold tracking-tight text-[#181725]">
+        {title}
+        {count !== undefined && <span className="text-base font-medium text-[#7C7C7C]">{count}</span>}
+      </h2>
+      {action}
+    </div>
+  );
+}
+
+function SuggestionCard({ suggestion, onAdd }: { suggestion: ListSuggestion; onAdd: (s: ListSuggestion) => void }) {
+  const finished = suggestion.status === "finished";
+  return (
+    <li className="w-[164px] shrink-0 snap-start">
+      <div className="flex h-full flex-col rounded-[18px] border border-[#E2E2E2] bg-white p-4">
+        <ItemTile name={suggestion.name} size="lg" />
+        <p className="mt-4 line-clamp-2 break-words text-base font-bold leading-tight text-[#181725]">{suggestion.name}</p>
+        <div className="mt-auto flex items-end justify-between gap-2 pt-4">
+          <span className={`text-sm font-semibold ${finished ? "text-[#7C7C7C]" : "text-[#C97A26]"}`}>
+            {finished ? "Finished" : "Running low"}
+          </span>
+          <button
+            type="button"
+            onClick={() => onAdd(suggestion)}
+            aria-label={`Add ${suggestion.name} to the list (${finished ? "finished" : "running low"})`}
+            className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-[17px] bg-[#53B175] text-white transition-colors hover:bg-[#489E67] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#53B175] focus-visible:ring-offset-2 active:scale-95"
+          >
+            <Plus aria-hidden className="h-6 w-6" strokeWidth={2.5} />
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function EmptyState({ allDone }: { allDone: boolean }) {
+  return (
+    <div className="flex flex-col items-center rounded-[18px] border border-[#E2E2E2] bg-white px-6 py-10 text-center">
+      <span
+        aria-hidden
+        className={`flex h-20 w-20 items-center justify-center rounded-full ${allDone ? "bg-[#53B175] text-white" : "bg-[#F2F3F2] text-[#7C7C7C]"}`}
+      >
+        {allDone ? <Check className="h-10 w-10" strokeWidth={3} /> : <ShoppingBasket className="h-9 w-9" strokeWidth={1.75} />}
+      </span>
+      <p className="mt-5 text-xl font-bold text-[#181725]">{allDone ? "All done!" : "Your list is empty"}</p>
+      <p className="mt-1 text-base text-[#7C7C7C]">
+        {allDone ? "Everything's in the trolley. 🎉" : "Add what you need above."}
+      </p>
     </div>
   );
 }
@@ -320,32 +496,33 @@ function ListRow({
 }) {
   const pending = isTemp(item.id);
   return (
-    <li className="flex items-stretch gap-2 rounded-2xl bg-white shadow-sm ring-1 ring-black/5">
+    <li className={`flex items-start gap-1 py-4 transition-opacity ${pending ? "opacity-60" : ""}`}>
       <button
         type="button"
         role="checkbox"
         aria-checked={item.checked}
         disabled={pending}
         onClick={() => onCheck(item, !item.checked)}
-        className="flex min-h-14 flex-1 items-center gap-3 rounded-2xl px-4 py-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:cursor-wait"
+        className="flex min-h-16 min-w-0 flex-1 items-center gap-4 rounded-[14px] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#53B175] focus-visible:ring-offset-2 disabled:cursor-wait"
       >
-        <span
-          aria-hidden
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg font-bold ring-2 transition-colors ${
-            item.checked ? "bg-emerald-600 text-white ring-emerald-600" : "bg-white text-transparent ring-stone-300"
-          }`}
-        >
-          ✓
-        </span>
-        <span className="min-w-0">
+        <ItemTile name={item.name} dimmed={item.checked} />
+        <span className="min-w-0 flex-1">
           <span
-            className={`block break-words text-lg ${item.checked ? "text-stone-400 line-through" : "font-medium text-stone-900"}`}
+            className={`block break-words text-base font-bold leading-snug ${item.checked ? "text-[#B3B3B3] line-through" : "text-[#181725]"}`}
           >
             {item.name}
           </span>
           {(item.note || pending) && (
-            <span className="block text-sm text-stone-500">{pending ? "Adding…" : item.note}</span>
+            <span className="mt-0.5 block text-sm text-[#7C7C7C]">{pending ? "Adding…" : item.note}</span>
           )}
+        </span>
+        <span
+          aria-hidden
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+            item.checked ? "border-[#53B175] bg-[#53B175] text-white" : "border-[#E2E2E2] bg-white text-transparent"
+          }`}
+        >
+          <Check className="h-4 w-4" strokeWidth={3} />
         </span>
       </button>
       <button
@@ -353,9 +530,9 @@ function ListRow({
         onClick={() => onRemove(item)}
         disabled={pending}
         aria-label={`Remove ${item.name}`}
-        className="flex w-12 shrink-0 items-center justify-center rounded-2xl text-2xl text-stone-400 hover:bg-stone-50 hover:text-red-700 disabled:opacity-40"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#B3B3B3] transition-colors hover:bg-[#F2F3F2] hover:text-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#53B175] disabled:opacity-40"
       >
-        ×
+        <X aria-hidden className="h-5 w-5" strokeWidth={2.25} />
       </button>
     </li>
   );

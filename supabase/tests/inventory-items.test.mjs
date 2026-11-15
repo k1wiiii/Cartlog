@@ -33,22 +33,18 @@ before(async () => {
   await db.query("insert into public.household_members (household_id, user_id) values ($1, $2)", [H, ALICE_PARTNER]);
 });
 
-test("new items default to 'unassigned' and 'available'", async () => {
+test("new items default to 'available'; there are no categories any more", async () => {
   const item = await add(ALICE, H, { name: "Jasmine rice" });
-  assert.equal(item.category, "unassigned");
   assert.equal(item.status, "available");
   assert.equal(item.last_purchased_date, null);
+  assert.equal("category" in item, false); // dropped by 20261127000000_drop_inventory_category
+  assert.match(await tryAdd(ALICE, H, { name: "Old style", category: "pantry" }), /column "category" .*does not exist/);
 });
 
-test("category and status only accept the allowed values", async () => {
-  for (const category of ["pantry", "fridge", "freezer", "unassigned"]) {
-    assert.equal(await tryAdd(ALICE, H, { name: `C ${category}`, category }), null, category);
-  }
+test("status only accepts the allowed values", async () => {
   for (const status of ["available", "running_low", "finished"]) {
     assert.equal(await tryAdd(ALICE, H, { name: `S ${status}`, status }), null, status);
   }
-  assert.match(await tryAdd(ALICE, H, { name: "Bad cat", category: "garage" }), /category_check/);
-  assert.match(await tryAdd(ALICE, H, { name: "Bad cat 2", category: "Pantry" }), /category_check/);
   assert.match(await tryAdd(ALICE, H, { name: "Bad status", status: "low" }), /status_check/);
   assert.match(await tryAdd(ALICE, H, { name: "Null status", status: null }), /null value/);
 });
@@ -62,7 +58,7 @@ test("names are required, and the same name can't be added twice in a household"
 });
 
 test("the whole household can read and update; updated_at moves", async () => {
-  const item = await add(ALICE, H, { name: "Eggs", category: "fridge" });
+  const item = await add(ALICE, H, { name: "Eggs" });
   const seen = await as(db, ALICE_PARTNER, () => rows(db, "select id from public.inventory_items where id=$1", [item.id]));
   assert.equal(seen.length, 1);
   const [updated] = await as(db, ALICE_PARTNER, () =>
@@ -112,7 +108,7 @@ test("inventory and purchases are independent: no foreign key, deletes don't cas
       JSON.stringify([{ item_name: "Songhe Rice 5kg", quantity: 1, unit_price_cents: 1150, line_total_cents: 1150 }]),
     ]),
   );
-  const item = await add(ALICE, H, { name: "Songhe rice", category: "pantry", last_purchased_date: "2026-11-12" });
+  const item = await add(ALICE, H, { name: "Songhe rice", last_purchased_date: "2026-11-12" });
 
   // Finishing, then deleting, the inventory item leaves the purchase alone.
   await as(db, ALICE, () => rows(db, "update public.inventory_items set status='finished' where id=$1", [item.id]));
@@ -134,17 +130,15 @@ const findItem = async (household, name) =>
   (await rows(db, "select * from public.inventory_items where household_id=$1 and lower(name)=lower($2)", [household, name]))[0];
 
 test("bought items are added, and a finished item becomes available again", async () => {
-  await add(ALICE, H, { name: "Fresh Milk", category: "fridge", status: "finished", last_purchased_date: "2026-11-01" });
+  await add(ALICE, H, { name: "Fresh Milk", status: "finished", last_purchased_date: "2026-11-01" });
   const r = await addBought(ALICE, H, "2026-11-12", [{ name: "  fresh   milk " }, { name: "Kaya" }, { name: "Kaya" }]);
   assert.deepEqual(r, { added: 1, restocked: 1 });
   const milk = await findItem(H, "Fresh Milk");
   assert.equal(milk.status, "available");
-  assert.equal(milk.category, "fridge"); // kept
   assert.equal(milk.name, "Fresh Milk"); // kept
   assert.equal(milk.last_purchased_date.toISOString?.().slice(0, 10) ?? milk.last_purchased_date, "2026-11-12");
   const kaya = await findItem(H, "Kaya");
   assert.equal(kaya.status, "available");
-  assert.equal(kaya.category, "unassigned");
 });
 
 test("an older receipt scanned late doesn't undo a newer change", async () => {
@@ -157,7 +151,8 @@ test("an older receipt scanned late doesn't undo a newer change", async () => {
 test("only into your own household, with valid input", async () => {
   assert.match(await as(db, BOB, () => errorOf(db, "select * from public.add_items_to_inventory($1, '2026-11-12', $2)", [H, '[{"name":"Sneaky"}]'])), /row-level security/);
   assert.equal(await findItem(H, "Sneaky"), undefined);
-  assert.match(await as(db, ALICE, () => errorOf(db, "select * from public.add_items_to_inventory($1, '2026-11-12', $2)", [H, '[{"name":"x","category":"garage"}]'])), /category_check/);
+  // An old client still sending a category: the extra key is simply ignored.
+  assert.deepEqual(await addBought(ALICE, H, "2026-11-12", [{ name: "Old client item", category: "fridge" }]), { added: 1, restocked: 0 });
   assert.match(await as(db, ALICE, () => errorOf(db, "select * from public.add_items_to_inventory($1, null, '[]')", [H])), /missing_purchase_date/);
   assert.match(await as(db, ALICE, () => errorOf(db, "select * from public.add_items_to_inventory($1, '2026-11-12', '{}')", [H])), /invalid_items/);
   assert.ok(await as(db, "anon", () => errorOf(db, "select * from public.add_items_to_inventory($1, '2026-11-12', '[]')", [H])));

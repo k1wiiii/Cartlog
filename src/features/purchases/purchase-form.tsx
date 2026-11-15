@@ -10,21 +10,9 @@ import { savePurchase, type DuplicatePurchase } from "./actions";
 import { saveReceiptPurchase } from "@/features/receipts/actions";
 import { formatDate } from "@/lib/format";
 import type { FieldFlags } from "@/features/receipts/prefill";
+import { emptyRow, isBlank, keyAfter, mergeScan, type Row } from "./merge-scan";
 
-type Row = {
-  key: string;
-  name: string;
-  quantity: string;
-  price: string;
-  discount: string; // taken off this line (blank = none)
-  showDiscount: boolean; // the discount field is open
-  receiptText?: string; // the item as printed on a scanned receipt (for remembering names)
-};
 type Errors = Record<string, string>;
-
-const emptyRow = (key: string): Row => ({ key, name: "", quantity: "1", price: "", discount: "", showDiscount: false });
-const isBlank = (r: Row) =>
-  r.name.trim() === "" && r.price.trim() === "" && r.discount.trim() === "" && ["", "1"].includes(r.quantity.trim());
 
 // A row's discount in cents: 0 if blank, null if it isn't a valid amount.
 const discountCentsOf = (r: Row) => (r.discount.trim() === "" ? 0 : parseMoneyToCents(r.discount));
@@ -38,6 +26,10 @@ export type PurchaseFormInitial = {
   flags?: FieldFlags;
 };
 
+// A scanned receipt to ADD to what's already in the form (see PurchaseEntry).
+// Each new scan has a new id; the form merges each id once.
+export type ScanIncoming = { id: string; prefill: PurchaseFormInitial; receiptPath: string };
+
 const fieldId = (key: string) => {
   const m = key.match(/^(r\d+)\.(\w+)$/);
   return m ? `item-${m[1]}-${m[2]}` : `field-${key}`;
@@ -49,6 +41,7 @@ export function PurchaseForm({
   initialRequestId,
   initial,
   imageUrl,
+  incoming,
   onStartAnother,
   startAnotherLabel = "Add another purchase",
 }: {
@@ -57,6 +50,7 @@ export function PurchaseForm({
   initialRequestId: string;
   initial?: PurchaseFormInitial; // pre-filled values, e.g. from a scanned receipt
   imageUrl?: string; // the scanned receipt photo's path in the private bucket
+  incoming?: ScanIncoming; // a scanned receipt to add to the rows already here
   onStartAnother?: () => void; // replaces the built-in "add another" reset
   startAnotherLabel?: string;
 }) {
@@ -64,16 +58,18 @@ export function PurchaseForm({
   const [store, setStore] = useState(initial?.store ?? "");
   const [date, setDate] = useState(initial?.date ?? today);
   const [total, setTotal] = useState(initial?.total ?? "");
-  // Row keys are simple counters so server and browser render identical ids.
-  const nextKey = useRef(Math.max(1, initial?.rows.length ?? 0));
-  const newRow = () => emptyRow(`r${nextKey.current++}`);
+  // Row keys are simple counters ("r0", "r1"...) so server and browser render
+  // identical ids.
   const [rows, setRows] = useState<Row[]>(() =>
     initial && initial.rows.length > 0
       ? initial.rows.map((r, i) => ({ key: `r${i}`, ...r, discount: r.discount ?? "", showDiscount: Boolean(r.discount) }))
       : [emptyRow("r0")],
   );
-  // Scan flags the person has dealt with (edited the field or tapped "Looks right").
-  const flags = initial?.flags ?? {};
+  // The receipt photo this purchase will be saved with (the latest scan).
+  const [receiptPath, setReceiptPath] = useState<string | undefined>(imageUrl);
+  // Fields a scan wasn't sure about, and those the person has dealt with
+  // (edited the field or tapped "Looks right").
+  const [flags, setFlags] = useState<FieldFlags>(() => initial?.flags ?? {});
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
   const markChecked = (...keys: string[]) =>
     setChecked((prev) => (keys.every((k) => prev.has(k)) ? prev : new Set([...prev, ...keys])));
@@ -89,6 +85,29 @@ export function PurchaseForm({
   const [saved, setSaved] = useState<{ store: string; totalCents: number; alreadySaved: boolean } | null>(null);
   const [isPending, startTransition] = useTransition();
   const submitting = useRef(false); // blocks a second tap before React re-renders
+
+  // A new scan arrived: ADD its items after the ones already here (typed in,
+  // or from an earlier scan) instead of replacing them. Done while rendering,
+  // once per scan id (React's pattern for adjusting state to a new prop).
+  const [mergedScanId, setMergedScanId] = useState<string | null>(null);
+  if (incoming && incoming.id !== mergedScanId) {
+    setMergedScanId(incoming.id);
+    const merged = mergeScan({ rows, store, date, total, flags }, incoming.prefill);
+    setRows(merged.rows);
+    setStore(merged.store);
+    setDate(merged.date);
+    setTotal(merged.total);
+    setFlags(merged.flags);
+    // A flag this scan set must show, even if a field with the same key was
+    // marked "looks right" before.
+    setChecked((prev) => new Set([...prev].filter((key) => !merged.freshKeys.includes(key))));
+    setReceiptPath(incoming.receiptPath);
+    setErrors({});
+    setFormError(null);
+    setFlagsBlocked(false);
+    setSaved(null);
+    setDuplicate(null);
+  }
 
   const money = (cents: number) => formatCents(cents, currency);
 
@@ -108,13 +127,13 @@ export function PurchaseForm({
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
   function addRow() {
-    const row = newRow();
+    const row = emptyRow(keyAfter(rows));
     setRows((prev) => [...prev, row]);
     // Focus the new row's name field once it renders.
     requestAnimationFrame(() => document.getElementById(`item-${row.key}-name`)?.focus());
   }
   function removeRow(key: string) {
-    setRows((prev) => (prev.length === 1 ? [newRow()] : prev.filter((r) => r.key !== key)));
+    setRows((prev) => (prev.length === 1 ? [emptyRow(keyAfter(prev))] : prev.filter((r) => r.key !== key)));
   }
 
   // Submit --------------------------------------------------------------------
@@ -165,9 +184,9 @@ export function PurchaseForm({
     submitting.current = true;
     startTransition(async () => {
       try {
-        const save = imageUrl ? saveReceiptPurchase : savePurchase;
+        const save = receiptPath ? saveReceiptPurchase : savePurchase;
         const result = await save({
-          ...(imageUrl ? { imageUrl } : {}),
+          ...(receiptPath ? { imageUrl: receiptPath } : {}),
           ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
           clientRequestId: requestId,
           store,
@@ -220,7 +239,10 @@ export function PurchaseForm({
     setStore("");
     setDate(today);
     setTotal("");
-    setRows([newRow()]);
+    setRows([emptyRow("r0")]);
+    setReceiptPath(undefined);
+    setFlags({});
+    setChecked(new Set());
     setErrors({});
     setFormError(null);
     setSaved(null);

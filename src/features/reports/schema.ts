@@ -93,9 +93,9 @@ export const spendingReportSchema = z
     total_cents: cents,
     purchase_count: z.number().int().nonnegative(),
     line_count: z.number().int().nonnegative(),
-    by_category: z.array(
-      z.object({ category: z.string(), amount_cents: cents, line_count: z.number().int(), share_bp: basisPoints }),
-    ),
+    // by_category was removed with inventory categories (migration
+    // 20261127000000). Older databases still send it; it is ignored.
+    by_category: z.unknown().optional(),
     by_store: z.array(
       z.object({
         store: z.string().nullable(),
@@ -113,12 +113,6 @@ export const spendingReportSchema = z
     totalCents: r.total_cents,
     purchaseCount: r.purchase_count,
     lineCount: r.line_count,
-    byCategory: r.by_category.map((c) => ({
-      category: c.category,
-      amountCents: c.amount_cents,
-      lineCount: c.line_count,
-      shareBp: c.share_bp,
-    })),
     byStore: r.by_store.map((s) => ({
       store: s.store,
       amountCents: s.amount_cents,

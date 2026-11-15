@@ -52,7 +52,11 @@ test("report amounts must be digit strings, never numbers", () => {
   };
   const parsed = spendingReportSchema.parse(good);
   assert.equal(parsed.totalCents, "2792");
-  assert.equal(parsed.byCategory[0].amountCents, "-50");
+  // by_category (removed with inventory categories) is accepted and ignored.
+  assert.equal("byCategory" in parsed, false);
+  const { by_category: _dropped, ...withoutCategory } = good;
+  void _dropped;
+  assert.equal(spendingReportSchema.safeParse(withoutCategory).success, true);
   assert.equal(spendingReportSchema.safeParse({ ...good, total_cents: 27.92 }).success, false);
   assert.equal(spendingReportSchema.safeParse({ ...good, total_cents: "27.92" }).success, false);
 });

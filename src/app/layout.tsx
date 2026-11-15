@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
-import { Geist } from "next/font/google";
+import { Forum } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Forum is used for every word in the app (it has one weight, 400).
+const forum = Forum({
+  variable: "--font-forum",
+  weight: "400",
   subsets: ["latin"],
 });
 
@@ -25,7 +27,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // would have no nonce and its scripts would be blocked.
   await connection();
   return (
-    <html lang="en" className={`${geistSans.variable} h-full antialiased`}>
+    <html lang="en" className={`${forum.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

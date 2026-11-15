@@ -1,4 +1,4 @@
-import { centsToInput, formatCents } from "../../lib/money";
+import { centsToInput, formatCents, splitCentsProportionally } from "../../lib/money";
 import { lineTotalCents } from "../purchases/calc";
 import type { Extraction } from "./extraction-schema";
 
@@ -140,22 +140,48 @@ export function prefillFromExtraction(
     must("r0.name", "No items could be read; add them here");
   }
 
+  // Discounts for the whole bill ("$5 off total", vouchers, rounding): share
+  // them across the items in proportion to what each still costs, in exact
+  // cents, so the items add up to the receipt total. Only when they fit; a
+  // discount bigger than the items means something was misread, so it stays
+  // a note for the person to sort out.
+  const currency = x.currency ?? "SGD";
+  const wholeBill = billDiscountCents + (x.receiptDiscountCents ?? 0);
+  const billShares = rows.map(() => 0);
+  if (wholeBill > 0) {
+    const room = rows.map((row, i) => {
+      const line = lineTotalCents(row.quantity, row.price);
+      return line === null ? 0 : Math.max(0, line - (rowDiscounts[i] ?? 0));
+    });
+    if (wholeBill <= room.reduce((s, c) => s + c, 0)) {
+      splitCentsProportionally(wholeBill, room).forEach((share, i) => {
+        billShares[i] = share;
+        rowDiscounts[i] = (rowDiscounts[i] ?? 0) + share;
+      });
+      notes.push(
+        `The receipt-wide discount of ${formatCents(wholeBill, currency)} was shared across the items in proportion to their ` +
+          "prices, so the items add up to the receipt total.",
+      );
+    } else {
+      notes.push(
+        `Discounts of ${formatCents(wholeBill, currency)} aren't on any item (e.g. vouchers). ` +
+          "The receipt total already includes them. You can add them to an item's discount.",
+      );
+    }
+  }
+
   rows.forEach((row, i) => {
     const cents = rowDiscounts[i] ?? 0;
     if (cents === 0) return;
     row.discount = centsToInput(cents);
+    if (flags[`r${i}.discount`]) return;
     const from = discountSources[i];
-    if (!flags[`r${i}.discount`]) {
-      note(`r${i}.discount`, from.length === 1 ? `From “${from[0]}” on the receipt` : `From ${from.length} discount lines on the receipt`);
-    }
+    const parts: string[] = [];
+    if (from.length === 1) parts.push(`From “${from[0]}” on the receipt`);
+    else if (from.length > 1) parts.push(`From ${from.length} discount lines on the receipt`);
+    if (billShares[i] > 0) parts.push(`${parts.length ? "plus" : "Includes"} ${formatCents(billShares[i], currency)} of the receipt-wide discount`);
+    note(`r${i}.discount`, parts.join(", "));
   });
-
-  if (billDiscountCents > 0) {
-    notes.push(
-      `Discounts of ${formatCents(billDiscountCents, x.currency ?? "SGD")} aren't on any item (e.g. vouchers). ` +
-        "The receipt total already includes them. You can add them to an item's discount.",
-    );
-  }
 
   return {
     store: x.storeName ?? "",

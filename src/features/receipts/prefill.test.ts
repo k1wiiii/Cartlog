@@ -163,3 +163,43 @@ test("rows with the quantity added to the name aren't remembered", () => {
   );
   assert.equal(r.rows[0].receiptText, undefined);
 });
+
+test("a receipt-wide discount is shared across items by price, so they add up to the total", () => {
+  const r = prefillFromExtraction(
+    extraction({
+      totalCents: 5500,
+      receiptDiscountCents: 500, // "$5 OFF TOTAL"
+      items: [
+        item({ name: "Rice", quantity: "1", unitPriceCents: 1000, lineTotalCents: 1000 }),
+        item({ name: "Oil", quantity: "1", unitPriceCents: 2000, lineTotalCents: 2000 }),
+        item({ name: "Chicken", quantity: "1", unitPriceCents: 3000, lineTotalCents: 3000 }),
+      ],
+    }),
+    "2026-11-15",
+  );
+  assert.deepEqual(r.rows.map((row) => row.discount), ["0.83", "1.67", "2.50"]);
+  // Paid per item adds up exactly to the receipt total.
+  const paid = r.rows.reduce((s, row) => s + Math.round(Number(row.price) * 100) - Math.round(Number(row.discount) * 100), 0);
+  assert.equal(paid, 5500);
+  assert.equal(r.flags["r0.discount"].message, "Includes $0.83 of the receipt-wide discount");
+  assert.match(r.notes[0], /\$5\.00 was shared across the items in proportion to their prices/);
+});
+
+test("the receipt-wide share comes on top of an item's own discount", () => {
+  const r = prefillFromExtraction(
+    extraction({
+      totalCents: 300,
+      items: [
+        item({ name: "Milk", quantity: "1", unitPriceCents: 300, lineTotalCents: 300 }),
+        item({ name: "Promo", lineTotalCents: 100, kind: "discount" }),
+        item({ name: "Bread", quantity: "1", unitPriceCents: 200, lineTotalCents: 200 }),
+        item({ name: "Voucher", lineTotalCents: 100, kind: "discount" }), // bill-wide by name
+      ],
+    }),
+    "2026-11-15",
+  );
+  // Milk still costs 2.00 after its promo, bread 2.00: the $1 voucher splits 50/50.
+  assert.deepEqual(r.rows.map((row) => row.discount), ["1.50", "0.50"]);
+  assert.equal(r.flags["r0.discount"].message, "From “Promo” on the receipt, plus $0.50 of the receipt-wide discount");
+  assert.equal(r.flags["r1.discount"].message, "Includes $0.50 of the receipt-wide discount");
+});

@@ -53,3 +53,32 @@ export function centsToInput(cents: number) {
   const abs = Math.abs(cents);
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
+
+const ZERO = BigInt(0);
+const ONE = BigInt(1);
+
+/**
+ * Splits `amount` cents across items in proportion to `weights` (cents),
+ * exactly: the shares are whole cents and always add up to `amount`
+ * (largest-remainder method, BigInt maths, no floating point). Leftover
+ * cents go to the largest remainders, ties to the earlier item.
+ * Each share is at most its weight when amount <= sum of weights.
+ * Returns all zeros if there's nothing to split by.
+ */
+export function splitCentsProportionally(amount: number, weights: number[]): number[] {
+  const total = weights.reduce((s, w) => s + BigInt(Math.max(0, w)), ZERO);
+  if (amount <= 0 || total === ZERO) return weights.map(() => 0);
+  const a = BigInt(amount);
+  const parts = weights.map((w, index) => {
+    const weighted = a * BigInt(Math.max(0, w));
+    return { index, share: weighted / total, remainder: weighted % total };
+  });
+  let left = a - parts.reduce((s, p) => s + p.share, ZERO);
+  for (const p of [...parts].sort((x, y) => (y.remainder > x.remainder ? 1 : y.remainder < x.remainder ? -1 : x.index - y.index))) {
+    if (left === ZERO) break;
+    if (p.remainder === ZERO) continue;
+    p.share += ONE;
+    left -= ONE;
+  }
+  return parts.map((p) => Number(p.share));
+}

@@ -1,7 +1,7 @@
 import "server-only"; // build fails if this is ever imported into browser code
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { inventoryItemsSchema, type InventoryCategory } from "./schema";
+import { inventoryItemsSchema } from "./schema";
 
 export type AddItemsResult = { ok: true; added: number; restocked: number } | { ok: false; error: string };
 
@@ -24,7 +24,7 @@ export type AddItemsResult = { ok: true; added: number; restocked: number } | { 
 export async function addItemsToInventory(
   supabase: SupabaseClient,
   householdId: string,
-  items: Array<{ name: string; category?: InventoryCategory }>,
+  items: Array<{ name: string }>,
   purchaseDate: string, // YYYY-MM-DD, the receipt's date
 ): Promise<AddItemsResult> {
   const parsed = inventoryItemsSchema.safeParse(items);

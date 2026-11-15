@@ -2,6 +2,7 @@ import "server-only"; // build fails if this file is ever imported into browser 
 
 import { parseExtraction, type Extraction } from "./extraction-schema";
 import { extractWithAzure, isAzureConfigured } from "./extract-azure";
+import { applyTidyNames, linesToTidy, parseTidyReply, TIDY_PROMPT } from "./tidy-names";
 
 // -----------------------------------------------------------------------------
 // Which reader is used (RECEIPT_READER in .env.local):
@@ -9,6 +10,7 @@ import { extractWithAzure, isAzureConfigured } from "./extract-azure";
 //   ai     a general vision AI model (below)
 // When unset: Azure if it's configured, otherwise the AI model.
 // If Azure fails and the AI model is configured, the AI model is tried next.
+// With Azure, the AI model (if configured) also tidies the item names.
 //
 // Receipt extraction with a vision AI model, called ONLY from the server.
 //
@@ -35,12 +37,60 @@ export async function extractReceipt(image: Uint8Array, mime: string): Promise<E
   if (reader !== "azure") return extractWithAi(image, mime);
 
   const result = await extractWithAzure(image);
+  if (result.ok) {
+    // Azure reads the amounts; the AI model (if set up) tidies the names.
+    return { ...result, extraction: await tidyNames(result.extraction) };
+  }
   // RECEIPT_NO_FALLBACK=1 is used by the test kit, to measure each reader alone.
-  if (result.ok || result.reason === "unreadable" || !isExtractionConfigured() || process.env.RECEIPT_NO_FALLBACK === "1") {
+  if (result.reason === "unreadable" || !isExtractionConfigured() || process.env.RECEIPT_NO_FALLBACK === "1") {
     return result;
   }
   console.error("[receipts] azure failed, trying the AI model instead");
   return extractWithAi(image, mime);
+}
+
+const TIDY_TIMEOUT_MS = 20_000;
+
+// Turns Azure's printed names ("A BUTTER UNSALTD227G") into everyday ones
+// ("Unsalted Butter") with the text AI model. Sends only the item lines.
+// Optional: if the model isn't set up, is slow or replies oddly, Azure's
+// names are kept and the scan carries on. RECEIPT_TIDY_NAMES=0 turns it off.
+export async function tidyNames(x: Extraction): Promise<Extraction> {
+  const config = getConfig();
+  const lines = linesToTidy(x);
+  if (!config || lines.length === 0 || process.env.RECEIPT_TIDY_NAMES === "0") return x;
+  try {
+    const response = await fetch(`${config.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: config.model,
+        temperature: 0,
+        max_tokens: 2000,
+        messages: [
+          { role: "system", content: TIDY_PROMPT },
+          { role: "user", content: JSON.stringify(lines.map((l) => l.text)) },
+        ],
+      }),
+      signal: AbortSignal.timeout(TIDY_TIMEOUT_MS),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      console.error("[receipts] name tidy-up: provider returned", response.status);
+      return x;
+    }
+    const body = (await response.json().catch(() => null)) as { choices?: Array<{ message?: { content?: unknown } }> } | null;
+    const content = body?.choices?.[0]?.message?.content;
+    const names = typeof content === "string" ? parseTidyReply(content, lines.length) : null;
+    if (!names) {
+      console.error("[receipts] name tidy-up: unusable reply, keeping the printed names");
+      return x;
+    }
+    return applyTidyNames(x, lines, names);
+  } catch (error) {
+    console.error("[receipts] name tidy-up failed:", (error as Error)?.name ?? "error");
+    return x;
+  }
 }
 
 function getConfig() {
@@ -55,31 +105,58 @@ export function isExtractionConfigured() {
   return getConfig() !== null;
 }
 
+// The reply is untrusted: extraction-schema.ts validates every field, and the
+// money maths (sharing a receipt-wide discount across items) is done in code
+// with exact integer cents (prefill.ts), not left to the model's arithmetic.
 const PROMPT = `You read photos of grocery receipts. Reply with ONLY a JSON object, no other text:
 {
   "store_name": string | null,
   "purchase_date": "YYYY-MM-DD" | null,
   "currency": "SGD" | other 3-letter code | null,
-  "total": number | null,            // the final amount paid, after discounts
+  "total": number | null,              // the final amount paid, after ALL discounts
+  "receipt_discount": number | null,   // discounts for the WHOLE bill, as a positive number (see rules)
   "items": [
     {
-      "raw_text": string,            // the line exactly as printed
-      "name": string | null,         // a readable name, e.g. "MAGNOLIA FR MLK 1L" -> "Magnolia Fresh Milk 1L"
-      "quantity": number | null,
-      "unit_price": number | null,
-      "line_total": number | null,   // as printed for that line
-      "kind": "item" | "discount" | "tax" | "other"
+      "original_text": string,         // the item line EXACTLY as printed, abbreviations and all
+      "normalized_name": string | null,// a clean, human-readable product name (see rules)
+      "quantity": number | null,       // how many were bought (see rules)
+      "unit_price": number | null,     // price for ONE unit
+      "line_total": number | null,     // the amount printed for this line, BEFORE its discounts
+      "discount": number | null,       // this item's own discount(s), as a positive number
+      "kind": "item" | "tax" | "other"
     }
   ]
 }
 Rules:
-- If you cannot read a value clearly, use null. Never guess or invent values.
-- Amounts are plain numbers like 12.35 (no currency symbols).
-- List lines in the order printed. Discounts, promotions and vouchers are "discount"
-  lines with a positive line_total, placed right after the item they are printed under.
-- Only add a "tax" line if tax is printed as a separate amount that is added to the total.
-  If the receipt says GST is included in prices, do NOT add a tax line.
-- Do not include subtotal, total, payment, change or loyalty-points lines as items.`;
+1. Names
+   - "original_text" is copied character for character from the receipt, e.g. "A BUTTER UNSALTD227G".
+   - "normalized_name" is what a shopper would call it: expand abbreviations, fix capitals, drop
+     codes and pack sizes unless they matter, e.g. "A BUTTER UNSALTD227G" -> "Unsalted Butter",
+     "MAGNOLIA FR MLK 1L" -> "Magnolia Fresh Milk 1L", "PASAR EGGS 10S" -> "Eggs (10 pack)".
+     If you can't tell what the product is, use null.
+2. Quantity: never just assume 1.
+   - Look for multiplier text such as "3 @ 2.00", "3 x 2.00", "2 PCS @ 1.50" or "QTY 3":
+     quantity = 3, unit_price = 2.00.
+   - If a unit price and the line total are printed but no count, quantity = line_total / unit_price
+     when that is a whole number (6.00 / 2.00 = 3).
+   - Weighed items ("0.456 kg @ 12.90/kg") use the weight as quantity and the per-kg price.
+   - Use 1 only when the line clearly shows a single item; use null if you can't tell.
+3. Item discounts: discounts, promotions or negative amounts printed directly under an item
+   (e.g. "-1.00", "PROMO -0.50", "MEMBER DISC -0.20") belong to THAT item. Add them up into its
+   "discount" field as a positive number, and do NOT list them as separate lines. Keep that item's
+   "line_total" as printed before the discount.
+4. Receipt-wide discounts: a discount on the whole bill (e.g. "$5 OFF TOTAL", a voucher or coupon,
+   a bill-wide member discount, rounding down) goes in "receipt_discount" as one positive number
+   (add several together), not on any item. The app shares it across the items by price, so that
+   the item totals after all discounts add up exactly to "total".
+5. Check your work: the sum of (line_total - discount) for all items, plus tax lines, minus
+   receipt_discount, should equal "total". If it doesn't, re-read the receipt; never change a
+   printed amount just to make it add up.
+6. If you cannot read a value clearly, use null. Never guess or invent values.
+7. Amounts are plain numbers like 12.35 (no currency symbols).
+8. List items in the order printed. Only add a "tax" line if tax is printed as a separate amount
+   added to the total; if the receipt says GST is included in prices, do NOT add a tax line.
+9. Do not include subtotal, total, payment, cash, change, card or loyalty-points lines as items.`;
 
 // Sends the photo to the AI and returns validated data, or a reason it failed.
 export async function extractWithAi(image: Uint8Array, mime: string): Promise<ExtractResult> {
