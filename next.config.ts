@@ -1,29 +1,36 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./src/lib/security-headers";
+import { MAX_REQUEST_BODY } from "./src/lib/request-limits";
+
+const isDev = process.env.NODE_ENV === "development";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every page is rendered per request (no Partial Prerendering /
+  // cacheComponents): each response carries a fresh CSP nonce, which a
+  // prebuilt static shell could not. All pages here are per-user anyway.
+
+  // Don't advertise the framework ("X-Powered-By: Next.js").
+  poweredByHeader: false,
+  // Never publish source maps of the browser code in production.
+  productionBrowserSourceMaps: false,
   experimental: {
     serverActions: {
-      // Receipt photos: the app enforces a strict 5 MB limit on the file
-      // itself (src/features/receipts/validate-image.ts); this leaves room
-      // for the multipart upload overhead.
-      bodySizeLimit: "6mb",
+      // Hard cap on every Server Action request, counted on the bytes actually
+      // received (so it holds even without a Content-Length header). Receipt
+      // photos are capped lower (4 MB, validate-image.ts) to leave room for
+      // the multipart overhead.
+      bodySizeLimit: MAX_REQUEST_BODY.label,
     },
+    // The proxy never buffers more than this of a request body in memory.
+    proxyClientMaxBodySize: MAX_REQUEST_BODY.label,
   },
-  // Basic browser protections on every page: no framing (clickjacking), no
-  // MIME sniffing, and no full URLs (e.g. invite links) leaked to other sites.
+  // Fixed security headers for every response. The Content-Security-Policy
+  // has a per-request nonce, so src/proxy.ts sets it.
   async headers() {
     return [
       {
         source: "/:path*",
-        headers: [
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "same-origin" },
-        ],
+        headers: securityHeaders({ isDev, supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL }),
       },
     ];
   },

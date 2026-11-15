@@ -29,7 +29,7 @@ export type ScanResult =
 /**
  * Upload a receipt photo and try to read it.
  *
- * 1. Validate the file on the server (JPEG/PNG/WEBP by its bytes, max 5 MB).
+ * 1. Validate the file on the server (JPEG/PNG/WEBP by its bytes, max 4 MB).
  * 2. Store it in the private 'receipts' bucket under the caller's household
  *    folder: <household_id>/<yyyy>/<random>.<ext>. The household comes from
  *    the session, and Storage RLS re-checks membership on upload.

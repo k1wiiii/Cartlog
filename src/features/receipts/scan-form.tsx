@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Alert, Button, Card } from "@/components/ui";
 import { PurchaseForm } from "@/features/purchases/purchase-form";
 import { randomId } from "@/lib/random-id";
+import { MAX_RECEIPT_BYTES } from "@/lib/request-limits";
 import { scanReceipt, type ScanResult } from "./actions";
 import { prefillFromExtraction } from "./prefill";
 import { CornerEditor } from "./scanner/corner-editor";
@@ -12,7 +13,7 @@ import { encodeJpeg, loadPhoto, nextFrame } from "./scanner/browser";
 import { findReceiptCorners, fullFrame, scanReceipt as cleanUpReceipt, type Gray } from "./scanner/process";
 import type { Quad } from "./scanner/geometry";
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = MAX_RECEIPT_BYTES; // 4 MB, the same limit the server checks
 const FALLBACK_MAX_SIDE = 2000;
 const SERVER_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -123,7 +124,7 @@ export function ScanForm({ today, currency }: { today: string; currency: string 
       return;
     }
     if (photo.size > MAX_BYTES) {
-      setError("That photo is larger than 5 MB. Try a smaller photo, or enter the purchase manually.");
+      setError("That photo is larger than 4 MB. Try a smaller photo, or enter the purchase manually.");
       return;
     }
     setPhotoUrl(URL.createObjectURL(photo));

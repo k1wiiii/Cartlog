@@ -47,3 +47,6 @@ next-env.d.ts
 /receipt-eval/cases/*
 !/receipt-eval/cases/example-*
 /receipt-eval/results/
+
+# Database backups (contain all household data) - never commit
+/backups/

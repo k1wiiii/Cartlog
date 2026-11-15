@@ -2,6 +2,15 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+31. **2026-11-15 · The Supabase CLI's `--db-url` flag is deprecated (removed in v4).**
+   **Fix:** The backup script uses `--remote=<url>`, checked against the CLI reference.
+
+30. **2026-11-15 · Running `npx supabase --help` to check the backup flags was blocked by the safety check.**
+   **Fix:** Checked the flags in Supabase's online CLI docs instead.
+
+29. **2026-11-15 · A strict CSP (`script-src 'self'` + SRI hashes) blocked Next.js's 63 inline scripts, so the app didn't load.**
+   **Fix:** The proxy now gives each request its own CSP nonce; Partial Prerendering is off so every page can carry it.
+
 28. **2026-11-15 · Streamed (Suspense) content never appears in the browser pane while it's hidden.** The page stays on its heading, so tests looked stuck.
    **Fix:** Show the pane while testing, or read the server's HTML with `fetch()` instead.
 

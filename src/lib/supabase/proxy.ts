@@ -4,9 +4,17 @@ import { getSupabaseEnv } from "./env";
 
 // Refreshes the Supabase session cookies (if the access token expired) and
 // returns the verified user id, or null when there is no valid session.
-export async function updateSession(request: NextRequest) {
+//
+// extraRequestHeaders are passed on to the page render (e.g. the CSP with
+// this request's nonce), together with any refreshed session cookies.
+export async function updateSession(request: NextRequest, extraRequestHeaders: Record<string, string> = {}) {
   const { url, anonKey } = getSupabaseEnv();
-  let response = NextResponse.next({ request });
+  const next = () => {
+    const headers = new Headers(request.headers); // includes cookies set below
+    for (const [key, value] of Object.entries(extraRequestHeaders)) headers.set(key, value);
+    return NextResponse.next({ request: { headers } });
+  };
+  let response = next();
 
   const supabase = createServerClient(url, anonKey, {
     cookies: {
@@ -15,7 +23,7 @@ export async function updateSession(request: NextRequest) {
       },
       setAll(cookiesToSet, headers) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        response = next();
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options),
         );

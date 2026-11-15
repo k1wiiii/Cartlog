@@ -2,7 +2,9 @@
 // The browser's file name and declared type can be faked, so the type is
 // decided by the file's first bytes ("magic numbers").
 
-export const MAX_RECEIPT_BYTES = 5 * 1024 * 1024; // 5 MB
+import { MAX_RECEIPT_BYTES } from "@/lib/request-limits";
+
+export { MAX_RECEIPT_BYTES }; // 4 MB
 
 export type ReceiptImageType = { mime: "image/jpeg" | "image/png" | "image/webp"; ext: "jpg" | "png" | "webp" };
 
@@ -28,11 +30,11 @@ export async function checkReceiptImage(file: unknown): Promise<ImageCheck> {
   }
   // Check the size before reading the file into memory.
   if (file.size > MAX_RECEIPT_BYTES) {
-    return { ok: false, error: "That photo is larger than 5 MB. Try again with a smaller photo." };
+    return { ok: false, error: "That photo is larger than 4 MB. Try again with a smaller photo." };
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.byteLength > MAX_RECEIPT_BYTES) {
-    return { ok: false, error: "That photo is larger than 5 MB. Try again with a smaller photo." };
+    return { ok: false, error: "That photo is larger than 4 MB. Try again with a smaller photo." };
   }
   const type = detectImageType(bytes);
   if (!type) {

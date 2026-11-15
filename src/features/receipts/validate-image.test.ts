@@ -36,7 +36,7 @@ test("rejects missing, empty and oversized files", async () => {
   big.set(JPEG);
   const r = await checkReceiptImage(file(big));
   assert.equal(r.ok, false);
-  if (!r.ok) assert.match(r.error, /5 MB/);
+  if (!r.ok) assert.match(r.error, /4 MB/);
   const exact = new Uint8Array(MAX_RECEIPT_BYTES);
   exact.set(JPEG);
   assert.equal((await checkReceiptImage(file(exact))).ok, true);

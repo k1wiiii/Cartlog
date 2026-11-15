@@ -29,6 +29,9 @@ npm test
 
 Problems we've hit and how we fixed them: [docs/issues-log.md](docs/issues-log.md).
 
+Putting it online (Vercel + Supabase), environment variables, security headers and
+database backups: [docs/deployment.md](docs/deployment.md).
+
 ## Project structure
 
 ```
@@ -48,7 +51,11 @@ src/
       list/               /list: the shared shopping list
       inventory/          /inventory: what's at home
       reports/            /reports: spending by category, store and month
+      error.tsx           "Something went wrong" inside the app (keeps the header)
     layout.tsx            Root HTML layout, fonts, page title
+    error.tsx             "Something went wrong" for pages outside the app
+    global-error.tsx      Last-resort error screen if the root layout itself fails
+    not-found.tsx         Friendly "page not found"
     globals.css           Global styles (Tailwind)
   features/               The logic behind each feature
     auth/                 Sign in/up/out actions, login form, session checks
@@ -62,16 +69,19 @@ src/
     reports/              Spending report: date ranges (Zod), the report action
     shopping-list/        Shopping list: actions, queries, the list screen
   components/ui/          Shared building blocks: Button, Card, Field, Alert, Toast
-  components/route-error.tsx  The "something went wrong" screen for a page
+  components/route-error.tsx  The "something went wrong" screen (shows only a reference code)
   lib/money.ts            Money as integer cents; exact formatting (no floating point)
+  lib/security-headers.ts Content-Security-Policy (per-request nonce) and other security headers
+  lib/request-limits.ts   Upload size limits (5 MB uploads, 1 MB elsewhere, 4 MB photos)
   lib/supabase/           Supabase clients for browser, server and proxy
-  proxy.ts                Runs before every request: refreshes the session,
-                          sends signed-out visitors to /login
+  proxy.ts                Runs before every request: refuses oversized requests, sets the CSP,
+                          refreshes the session, sends signed-out visitors to /login
 supabase/migrations/      Database tables and security rules (SQL)
 supabase/tests/           Database tests (npm run test:db)
+docs/deployment.md        Going live: env vars, Vercel + Supabase setup, backups
 docs/issues-log.md        Problems we've hit and how we fixed them
 receipt-eval/             Receipt test kit: score the AI on real receipts (see its README)
-scripts/                  Developer scripts (npm run eval:receipts)
+scripts/                  Developer scripts (npm run eval:receipts, npm run backup:db)
 ```
 
 Folders in brackets, like `(auth)`, group pages without changing their URLs.

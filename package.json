@@ -10,6 +10,7 @@
     "test:db": "node --test supabase/tests/*.test.mjs",
     "test:unit": "node --import tsx --test src/**/*.test.ts",
     "test": "npm run test:unit && npm run test:db",
+    "backup:db": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup-db.ps1",
     "eval:receipts": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-receipts.mts"
   },
   "dependencies": {

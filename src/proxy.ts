@@ -1,4 +1,6 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { checkRequestBody } from "@/lib/request-limits";
+import { contentSecurityPolicy, newNonce } from "@/lib/security-headers";
 import { redirectWithCookies, updateSession } from "@/lib/supabase/proxy";
 
 // Paths a signed-out visitor may open.
@@ -13,7 +15,28 @@ function isPublic(pathname: string) {
 // re-check the session themselves (see src/features/auth/session.ts), and the database
 // enforces household access with Row Level Security.
 export async function proxy(request: NextRequest) {
-  const { response, userId } = await updateSession(request);
+  // Refuse oversized uploads first, before any session or database work
+  // (denial of service by huge bodies).
+  const size = checkRequestBody(
+    request.method,
+    request.nextUrl.pathname,
+    request.headers.get("content-length"),
+    request.headers.get("transfer-encoding"),
+  );
+  if (!size.ok) {
+    return new NextResponse(size.message, { status: size.status, headers: { "Content-Type": "text/plain", Connection: "close" } });
+  }
+
+  // A fresh nonce for this request. Next.js reads it from the request's CSP
+  // header and puts it on its own scripts; the browser gets the same policy.
+  const csp = contentSecurityPolicy({
+    isDev: process.env.NODE_ENV === "development",
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    nonce: newNonce(),
+  });
+
+  const { response, userId } = await updateSession(request, { "content-security-policy": csp });
+  response.headers.set("Content-Security-Policy", csp);
   const { pathname, search } = request.nextUrl;
 
   if (!userId && !isPublic(pathname)) {
