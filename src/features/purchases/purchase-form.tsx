@@ -86,7 +86,7 @@ export function PurchaseForm({
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [flagsBlocked, setFlagsBlocked] = useState(false); // Save was tapped with flags still open
-  const [saved, setSaved] = useState<{ store: string; totalCents: number } | null>(null);
+  const [saved, setSaved] = useState<{ store: string; totalCents: number; alreadySaved: boolean } | null>(null);
   const [isPending, startTransition] = useTransition();
   const submitting = useRef(false); // blocks a second tap before React re-renders
 
@@ -184,7 +184,7 @@ export function PurchaseForm({
         });
 
         if (result.ok) {
-          setSaved({ store: store.trim(), totalCents: totalCents ?? 0 });
+          setSaved({ store: store.trim(), totalCents: totalCents ?? 0, alreadySaved: result.alreadySaved });
           return;
         }
         if (result.duplicateWarning) {
@@ -236,6 +236,11 @@ export function PurchaseForm({
         <p className="text-lg text-stone-600">
           {saved.store} · {money(saved.totalCents)}
         </p>
+        {saved.alreadySaved && (
+          <p className="text-base text-stone-600">
+            This was already saved earlier (for example, after a dropped connection), so it wasn&apos;t added twice.
+          </p>
+        )}
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
           <Button type="button" onClick={startAnother}>
             {startAnotherLabel}

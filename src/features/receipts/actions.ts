@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { randomId } from "@/lib/random-id";
 import { requireHousehold } from "@/features/auth/session";
@@ -19,7 +20,7 @@ export type ScanResult =
     }
   | {
       ok: false;
-      stage: "validation" | "upload" | "extraction";
+      stage: "validation" | "limit" | "upload" | "extraction";
       error: string;
       receiptPath?: string; // set when the photo was stored but couldn't be read
       canEnterManually: true;
@@ -44,9 +45,30 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
     return { ok: false, stage: "validation", error: check.error, canEnterManually: true };
   }
 
-  // 2. Store the original photo privately.
-  const path = `${household.id}/${new Date().getUTCFullYear()}/${randomId()}.${check.type.ext}`;
+  // 2. A daily allowance per household, claimed BEFORE storing the photo or
+  //    paying for a reading, so a loop of requests can't use up the reader's
+  //    quota or fill the storage.
   const supabase = await createClient();
+  const { error: limitError } = await supabase.rpc("claim_receipt_scan", { p_household_id: household.id });
+  if (limitError) {
+    const limited = limitError.message.includes("scan_limit_reached");
+    if (!limited) console.error("[receipts] scan limit check failed:", limitError.message);
+    return {
+      ok: false,
+      stage: "limit",
+      error: limited
+        ? "Your household has scanned a lot of receipts today. Please try again tomorrow, or enter this purchase manually."
+        : "Something went wrong. Please try again, or enter the purchase manually.",
+      canEnterManually: true,
+    };
+  }
+
+  // Tidy up photos from earlier scans that were never saved (after this
+  // response is sent, so the person doesn't wait for it).
+  after(() => removeAbandonedPhotos(supabase, household.id));
+
+  // 3. Store the original photo privately.
+  const path = `${household.id}/${new Date().getUTCFullYear()}/${randomId()}.${check.type.ext}`;
   const { error: uploadError } = await supabase.storage.from("receipts").upload(path, check.bytes, {
     contentType: check.type.mime,
     upsert: false, // never overwrite an existing receipt
@@ -63,16 +85,53 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
     };
   }
 
-  // 3. Read it.
+  // 4. Read it.
   const result = await extractReceipt(check.bytes, check.type.mime);
   if (!result.ok) {
     return { ok: false, stage: "extraction", error: result.message, receiptPath: path, canEnterManually: true };
   }
 
-  // 4. Names the household chose before for the same printed text.
+  // 5. Names the household chose before for the same printed text.
   const knownNames = await lookUpItemNames(supabase, household.id, result.extraction);
 
   return { ok: true, receiptPath: path, extraction: result.extraction, knownNames };
+}
+
+// Deletes this household's receipt photos that were scanned but never saved
+// as a purchase. Storage RLS only allows deleting photos that are over an
+// hour old (so a scan someone is still reviewing is safe) and not used by a
+// purchase; the filtering here just avoids asking for ones it would refuse.
+// Best effort: failures are logged and retried on the next scan.
+async function removeAbandonedPhotos(supabase: Awaited<ReturnType<typeof createClient>>, householdId: string) {
+  try {
+    const cutoff = Date.now() - 2 * 60 * 60 * 1000; // two hours, safely past the one-hour rule
+    const year = new Date().getUTCFullYear();
+    const old: string[] = [];
+    for (const folder of [`${householdId}/${year}`, `${householdId}/${year - 1}`]) {
+      const { data } = await supabase.storage.from("receipts").list(folder, {
+        limit: 100,
+        sortBy: { column: "created_at", order: "asc" },
+      });
+      for (const file of data ?? []) {
+        if (file.created_at && Date.parse(file.created_at) < cutoff) old.push(`${folder}/${file.name}`);
+      }
+    }
+    if (old.length === 0) return;
+
+    const { data: used } = await supabase
+      .from("purchases")
+      .select("image_url")
+      .eq("household_id", householdId)
+      .in("image_url", old);
+    const keep = new Set((used ?? []).map((p) => p.image_url as string));
+    const abandoned = old.filter((path) => !keep.has(path));
+    if (abandoned.length === 0) return;
+
+    const { error } = await supabase.storage.from("receipts").remove(abandoned);
+    if (error) console.error("[receipts] removing abandoned photos failed:", error.message);
+  } catch (e) {
+    console.error("[receipts] removing abandoned photos failed:", e instanceof Error ? e.message : e);
+  }
 }
 
 async function lookUpItemNames(

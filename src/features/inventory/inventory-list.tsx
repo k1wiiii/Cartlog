@@ -23,7 +23,6 @@ const STATUSES: Array<{ status: InventoryStatus; label: string; on: string; edge
   { status: "running_low", label: "Running low", on: "bg-amber-400 text-amber-950 ring-amber-400", edge: "border-l-amber-400" },
   { status: "finished", label: "Finished", on: "bg-stone-500 text-white ring-stone-500", edge: "border-l-stone-300" },
 ];
-const LABEL = Object.fromEntries(STATUSES.map((s) => [s.status, s.label])) as Record<InventoryStatus, string>;
 
 type StatusChange = { id: string; status: InventoryStatus };
 
@@ -42,7 +41,6 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
 
   function changeStatus(item: InventoryItem, status: InventoryStatus) {
     if (item.status === status) return;
-    const previous = item.status;
     startTransition(async () => {
       showStatus({ id: item.id, status });
       let error: string | null = null;
@@ -52,7 +50,10 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
       } catch {
         error = "We couldn't reach the server.";
       }
-      if (error) setToast(`“${item.name}” is still ${LABEL[previous].toLowerCase()}. ${error}`);
+      // The list now shows the status the server has, which may not be the
+      // one it had when tapped (someone else may have changed it), so the
+      // message doesn't claim either.
+      if (error) setToast(`Couldn't change “${item.name}”. ${error}`);
     });
   }
 

@@ -115,11 +115,35 @@ test("only the household's admins can revoke, and only revoke", async () => {
 });
 
 test("an invite for one household never grants access to another", async () => {
+  const newcomer = "00000000-0000-0000-0000-0000000000f1";
+  await signUp(db, newcomer, "newcomer@x.test");
   const inv = await createInvite(OTHER, HO);
-  assert.equal(await accept(MEMBER, inv.token), null);
-  assert.ok(await isMember(MEMBER, HO));
-  assert.equal(await isMember(MEMBER, H), true); // unchanged
+  assert.equal(await accept(newcomer, inv.token), null);
+  assert.ok(await isMember(newcomer, HO));
+  assert.equal(await isMember(newcomer, H), false);
   assert.equal(await isMember(OTHER, H), false);
+});
+
+test("one household per person: members of a household can't join or create another", async () => {
+  const inv = await createInvite(OTHER, HO);
+  assert.match(await accept(MEMBER, inv.token), /already_in_household/);
+  assert.equal(await isMember(MEMBER, HO), false);
+  assert.equal((await preview(MEMBER, inv.token)).status, "in_other_household");
+  assert.match(await as(db, MEMBER, () => errorOf(db, "select public.create_household('Second home')")), /already_in_household/);
+});
+
+test("an invite stops working once its creator is no longer an admin", async () => {
+  const second = "00000000-0000-0000-0000-0000000000f2";
+  const joiner = "00000000-0000-0000-0000-0000000000f3";
+  await signUp(db, second, "second@x.test");
+  await signUp(db, joiner, "joiner@x.test");
+  // Make MEMBER an admin, let them invite, then demote them again.
+  await db.query("update public.household_members set role='admin' where household_id=$1 and user_id=$2", [H, MEMBER]);
+  const inv = await createInvite(MEMBER, H);
+  await db.query("update public.household_members set role='member' where household_id=$1 and user_id=$2", [H, MEMBER]);
+  assert.equal((await preview(joiner, inv.token)).status, "revoked");
+  assert.match(await accept(joiner, inv.token), /invite_revoked/);
+  assert.equal(await isMember(joiner, H), false);
 });
 
 // PGlite runs one query at a time, so this checks back-to-back use. True

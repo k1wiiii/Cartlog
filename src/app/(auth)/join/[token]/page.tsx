@@ -15,7 +15,7 @@ type Invitation = {
   household_name: string;
   invited_by: string | null;
   expires_at: string;
-  status: "valid" | "expired" | "used" | "revoked" | "already_member";
+  status: "valid" | "expired" | "used" | "revoked" | "already_member" | "in_other_household";
 };
 
 export default function JoinPage({ params }: PageProps<"/join/[token]">) {
@@ -47,12 +47,14 @@ async function JoinContent({ params }: { params: Promise<{ token: string }> }) {
 
   if (invite.status === "already_member") redirect("/");
 
-  const problems: Record<Exclude<Invitation["status"], "valid" | "already_member">, string> = {
+  const problems: Record<Exclude<Invitation["status"], "valid" | "already_member" | "in_other_household">, string> = {
     expired: "This invite link has expired. Ask your household admin for a new one.",
     used: "This invite link has already been used. Ask your household admin for a new one.",
     revoked: "This invite link was cancelled. Ask your household admin for a new one.",
   };
-  if (invite.status !== "valid") return <Problem message={problems[invite.status]} />;
+  if (invite.status !== "valid" && invite.status !== "in_other_household") {
+    return <Problem message={problems[invite.status]} />;
+  }
 
   const current = await getMyHousehold();
 

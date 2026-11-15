@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { parseMoneyToCents } from "@/lib/money";
+import { centsToInput, parseMoneyToCents } from "@/lib/money";
+import { lineTotalCents } from "./calc";
 
 // Strict validation for a manual purchase, run on the server before anything
 // else happens. Amounts arrive as text the person typed ("12.35") and leave
@@ -107,6 +108,12 @@ export function createPurchaseSchema(options: { today?: string } = {}) {
         ctx.addIssue({ code: "custom", path: ["imageUrl"], message: "A purchase's photo can't be changed" });
       }
       data.items.forEach((item, i) => {
+        // Never trust a total worked out by the browser: with a unit price,
+        // the line total must be exactly quantity x price (rounded half up,
+        // the same rule as the form and the database constraint).
+        if (item.unitPrice !== null && lineTotalCents(item.quantity, centsToInput(item.unitPrice)) !== item.lineTotal) {
+          ctx.addIssue({ code: "custom", path: ["items", i, "lineTotal"], message: "Line total must equal quantity × price" });
+        }
         if (item.discount !== null && item.discount > item.lineTotal) {
           ctx.addIssue({ code: "custom", path: ["items", i, "discount"], message: "Discount can't be more than the item's price" });
         }

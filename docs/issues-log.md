@@ -2,6 +2,39 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+25. **2026-11-15 · Audit L8: the inventory toast said "still <old status>", which could be wrong if someone else changed the item.**
+   **Fix:** The toast no longer names a status; the list shows the server's status.
+
+24. **2026-11-15 · Audit L7: without `NEXT_PUBLIC_SITE_URL`, emailed links were built from the request's Host header (forgeable).**
+   **Fix:** `getSiteUrl()` throws in production when it isn't set.
+
+23. **2026-11-15 · Audit L6: the auth callback also accepted the unused `token_hash` flow, and set a `next` with `?query` as a pathname.**
+   **Fix:** Only the PKCE `?code=` flow; redirect via `new URL(next, origin)`.
+
+22. **2026-11-15 · Audit L5: a retried save showed "Purchase saved" with no hint it had been saved before.**
+   **Fix:** The saved screen says it was already saved and not added twice.
+
+21. **2026-11-15 · Audit L4: photos from scans never saved stayed in storage forever.**
+   **Fix:** Storage policy allows deleting unused photos over an hour old; each scan tidies up older ones in `after()`.
+
+20. **2026-11-15 · Audit L3: no clickjacking, sniffing or referrer headers.**
+   **Fix:** `headers()` in `next.config.ts`: CSP `frame-ancestors 'none'`, X-Frame-Options, nosniff, `Referrer-Policy: same-origin`.
+
+19. **2026-11-15 · Audit L2 + L9: the last admin could leave or step down, and invites outlived their creator's admin role.**
+   **Fix:** Trigger `keep_an_admin` refuses it (`last_admin`); invites from a non-admin count as revoked.
+
+18. **2026-11-15 · Audit L1: a person could join or create several households, but the app only shows one.**
+   **Fix:** `create_household` / `accept_invitation` raise `already_in_household`; invite preview says `in_other_household`.
+
+17. **2026-11-15 · Audit M3: a receipt save stored the purchase, then names and inventory in separate calls, so a failure left them out of step.**
+   **Fix:** `save_receipt_purchase()` does all three in one transaction.
+
+16. **2026-11-15 · Audit M1 + M2: line totals weren't checked against quantity × price, and scans had no limit (unbounded AI cost and storage).**
+   **Fix:** Zod check plus a DB constraint; `claim_receipt_scan()` allows 60 scans per household per day.
+
+15. **2026-11-15 · Audit H1: open redirect. `safeNextPath("/\t/evil.example")` passed and the browser went to evil.example.**
+   **Fix:** Reject control characters and backslashes, parse with `URL` and require the same origin.
+
 14. **2026-11-15 · Dev server kept serving the old purchase form after edits (hydration mismatch, "+ Add discount" missing in server HTML).** Turbopack's server-side cache went stale; touching the file didn't help.
    **Fix:** Restart `npm run dev`.
 

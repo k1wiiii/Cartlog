@@ -25,6 +25,7 @@ export async function createHousehold(_prev: SetupState, formData: FormData): Pr
   const { error } = await supabase.rpc("create_household", { p_name: name });
 
   if (error) {
+    if (error.message.includes("already_in_household")) redirect("/"); // one household per person
     return { error: "We couldn't create your household. Please try again.", name };
   }
 

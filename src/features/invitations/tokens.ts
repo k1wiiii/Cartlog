@@ -16,6 +16,8 @@ export function inviteErrorMessage(code: string | undefined) {
       return "This invite link isn't valid. Check you copied the whole link.";
     case code?.includes("too_many_active_invites"):
       return "You have 20 unused invites. Cancel some before creating more.";
+    case code?.includes("already_in_household"):
+      return "You're already in a household. Leave it before joining another.";
     case code?.includes("not_household_admin"):
       return "Only household admins can invite people.";
     default:

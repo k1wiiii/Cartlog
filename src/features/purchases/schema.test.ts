@@ -100,3 +100,15 @@ test("an item's discount is optional, in cents, and no more than its price", () 
   assert.ok(errorsOf(withItem({ discount: "6.91" })).some((e) => e.includes("more than the item")));
   assert.ok(errorsOf(withItem({ discount: "-1" })).length > 0);
 });
+
+test("the line total must equal quantity x price; the browser's sum isn't trusted", () => {
+  const withItem = (item: object) => ({ ...valid(), items: [{ name: "Milk", ...item }] });
+  assert.deepEqual(errorsOf(withItem({ quantity: "2", unitPrice: "3.45", lineTotal: "6.90" })), []);
+  assert.ok(errorsOf(withItem({ quantity: "2", unitPrice: "3.45", lineTotal: "999" })).some((e) => e.includes("quantity × price")));
+  // Rounded half up, like the form: 0.456 kg x 12.90 = 5.8824 -> 5.88; 1.5 x 0.03 = 0.045 -> 0.05.
+  assert.deepEqual(errorsOf(withItem({ quantity: "0.456", unitPrice: "12.90", lineTotal: "5.88" })), []);
+  assert.deepEqual(errorsOf(withItem({ quantity: "1.5", unitPrice: "0.03", lineTotal: "0.05" })), []);
+  assert.ok(errorsOf(withItem({ quantity: "1.5", unitPrice: "0.03", lineTotal: "0.04" })).length > 0);
+  // Without a unit price, the line total is the amount.
+  assert.deepEqual(errorsOf(withItem({ quantity: "3", lineTotal: "5.00" })), []);
+});

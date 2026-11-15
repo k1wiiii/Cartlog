@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/features/auth/session";
 import { createPurchaseSchema } from "./schema";
 import { receiptTextKey } from "@/features/receipts/name-memory";
-import { addItemsToInventory } from "@/features/inventory/add-items";
+import { inventoryItemsSchema } from "@/features/inventory/schema";
 
 export type DuplicatePurchase = {
   id: string;
@@ -38,7 +38,9 @@ export type SavePurchaseResult =
  *    says about households is ignored (and unknown keys are rejected). A
  *    receipt photo must be inside this household's folder.
  * 3. Save the purchase and all its items with ONE database call,
- *    save_purchase(), which runs as a single transaction: either everything
+ *    save_purchase() (or save_receipt_purchase() for a scanned receipt, which
+ *    also stores the remembered names and the inventory update), which runs
+ *    as a single transaction: either everything
  *    is saved or nothing is. The same call refuses likely duplicates unless
  *    the person has confirmed.
  */
@@ -63,24 +65,40 @@ export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
 
   // 3. One atomic call. RLS still applies inside the function.
   const supabase = await createClient();
-  const { data: result, error } = await supabase.rpc("save_purchase", {
-    p_household_id: household.id,
-    p_purchase_id: input.purchaseId ?? null,
-    p_client_request_id: input.purchaseId ? null : input.clientRequestId,
-    p_store_name: input.store,
-    p_purchase_date: input.date,
-    p_total_amount_cents: input.total,
-    p_items: input.items.map((item) => ({
-      id: item.id ?? null,
-      item_name: item.name,
-      quantity: item.quantity,
-      unit_price_cents: item.unitPrice,
-      line_total_cents: item.lineTotal,
-      discount_cents: item.discount ?? 0,
-    })),
-    p_image_url: input.imageUrl ?? null,
-    p_confirm_duplicate: input.confirmDuplicate ?? false,
-  });
+  const items = input.items.map((item) => ({
+    id: item.id ?? null,
+    item_name: item.name,
+    quantity: item.quantity,
+    unit_price_cents: item.unitPrice,
+    line_total_cents: item.lineTotal,
+    discount_cents: item.discount ?? 0,
+  }));
+  const { data: result, error } = input.imageUrl
+    ? // A scanned receipt: the purchase, the names the household chose, and
+      // the inventory update are saved in ONE transaction, all or nothing.
+      await supabase.rpc("save_receipt_purchase", {
+        p_household_id: household.id,
+        p_client_request_id: input.clientRequestId,
+        p_store_name: input.store,
+        p_purchase_date: input.date,
+        p_total_amount_cents: input.total,
+        p_items: items,
+        p_image_url: input.imageUrl,
+        p_confirm_duplicate: input.confirmDuplicate ?? false,
+        p_names: namesToRemember(input.items),
+        p_inventory: inventoryItemsSchema.safeParse(input.items.map((item) => ({ name: item.name }))).data ?? [],
+      })
+    : await supabase.rpc("save_purchase", {
+        p_household_id: household.id,
+        p_purchase_id: input.purchaseId ?? null,
+        p_client_request_id: input.purchaseId ? null : input.clientRequestId,
+        p_store_name: input.store,
+        p_purchase_date: input.date,
+        p_total_amount_cents: input.total,
+        p_items: items,
+        p_image_url: null,
+        p_confirm_duplicate: input.confirmDuplicate ?? false,
+      });
 
   const row = (Array.isArray(result) ? result[0] : result) as
     | { purchase_id: string | null; already_saved: boolean; duplicate_of: string | null }
@@ -120,36 +138,17 @@ export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
     return { ok: false, error: saveErrorMessage(undefined) };
   }
 
-  // 4. After a scanned receipt is saved: teach the household its item names,
-  //    and put the bought items into the inventory (marking finished ones
-  //    available again). Neither is part of the purchase: if one fails, the
-  //    purchase is still saved. The household is the session's, as above.
-  if (input.imageUrl && !row.already_saved) {
-    await rememberItemNames(supabase, household.id, input.items);
-    await addItemsToInventory(
-      supabase,
-      household.id,
-      input.items.map((item) => ({ name: item.name })),
-      input.date,
-    );
-  }
-
   refresh(); // show the saved purchase in lists and totals
   return { ok: true, purchaseId: row.purchase_id, alreadySaved: row.already_saved };
 }
 
-async function rememberItemNames(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  householdId: string,
-  items: Array<{ name: string; receiptText?: string }>,
-) {
-  const names = items.flatMap((item) => {
+// For a scanned receipt: "text as printed" -> "name saved", so the household's
+// later scans use the same names (see receipts/name-memory.ts).
+function namesToRemember(items: Array<{ name: string; receiptText?: string }>) {
+  return items.flatMap((item) => {
     const key = receiptTextKey(item.receiptText);
     return key ? [{ receipt_text: key, item_name: item.name }] : [];
   });
-  if (names.length === 0) return;
-  const { error } = await supabase.rpc("remember_item_names", { p_household_id: householdId, p_names: names });
-  if (error) console.error("[purchases] remembering item names failed:", error.message);
 }
 
 // Turns Zod issues into { "items.0.name": ["Item name is required"], ... }
@@ -172,6 +171,8 @@ function saveErrorMessage(code: string | undefined) {
       return "This receipt photo has already been saved as a purchase.";
     case code?.includes("receipt_image_not_found"):
       return "We couldn't find the receipt photo. Please scan it again, or enter the purchase manually.";
+    case code?.includes("missing_receipt_image"):
+      return "The receipt photo is missing. Please scan it again.";
     case code?.includes("not_signed_in"):
       return "Your session has expired. Please sign in again.";
     default:
