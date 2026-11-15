@@ -1,0 +1,103 @@
+import { z } from "zod";
+import { parseMoneyToCents } from "@/lib/money";
+
+// Strict validation for a manual purchase, run on the server before anything
+// else happens. Amounts arrive as text the person typed ("12.35") and leave
+// as integer cents (1235).
+
+const MAX_CENTS = 99_999_999_999; // matches the database CHECK constraints
+const QUANTITY_RE = /^\d{1,5}(\.\d{1,3})?$/; // up to 99999.999, 3 decimals
+
+const money = (label: string) =>
+  z
+    .union([z.string(), z.number()])
+    .transform((value, ctx) => {
+      const cents = parseMoneyToCents(value);
+      if (cents === null || cents > MAX_CENTS) {
+        ctx.addIssue({ code: "custom", message: `${label} must be an amount like 12.35` });
+        return z.NEVER;
+      }
+      return cents;
+    });
+
+const optionalMoney = (label: string) =>
+  z
+    .union([z.string(), z.number(), z.null()])
+    .optional()
+    .transform((value, ctx) => {
+      if (value === null || value === undefined || String(value).trim() === "") return null;
+      const cents = parseMoneyToCents(value);
+      if (cents === null || cents > MAX_CENTS) {
+        ctx.addIssue({ code: "custom", message: `${label} must be an amount like 12.35` });
+        return z.NEVER;
+      }
+      return cents;
+    });
+
+const quantity = z
+  .union([z.string(), z.number()])
+  .transform((value, ctx) => {
+    const text = String(value).trim();
+    if (!QUANTITY_RE.test(text) || Number(text) <= 0) {
+      ctx.addIssue({ code: "custom", message: "Quantity must be more than 0 (up to 3 decimal places)" });
+      return z.NEVER;
+    }
+    return text; // kept as text so Postgres NUMERIC receives it exactly
+  });
+
+const singleLine = (label: string, max: number) =>
+  z
+    .string({ error: `${label} is required` })
+    .transform((s) => s.replace(/\s+/g, " ").trim())
+    .pipe(
+      z
+        .string()
+        .min(1, `${label} is required`)
+        .max(max, `${label} must be ${max} characters or fewer`)
+        // No control characters (tabs, newlines, etc. were collapsed above).
+        .regex(/^[^\p{Cc}]*$/u, `${label} contains invalid characters`),
+    );
+
+// Today's date in the household's timezone, as YYYY-MM-DD.
+export function todayIn(timeZone = "Asia/Singapore", now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+export function createPurchaseSchema(options: { today?: string } = {}) {
+  const today = options.today ?? todayIn();
+
+  const lineItem = z.strictObject({
+    id: z.uuid().optional(), // present when editing an existing line
+    name: singleLine("Item name", 200),
+    quantity: quantity.default("1"),
+    unitPrice: optionalMoney("Unit price"),
+    lineTotal: money("Line total"),
+  });
+
+  return z
+    // strictObject rejects unknown keys, so a client can't sneak in
+    // household_id, created_by_user_id, etc.
+    .strictObject({
+      purchaseId: z.uuid().optional(), // present when editing
+      clientRequestId: z.uuid().optional(), // required when creating
+      store: singleLine("Store", 120),
+      date: z.iso
+        .date({ error: "Date must be a valid date (YYYY-MM-DD)" })
+        .refine((d) => d >= "2000-01-01", "Date can't be before 2000")
+        .refine((d) => d <= today, "Date can't be in the future"),
+      total: money("Total").refine((cents) => cents > 0, "Total must be more than 0"),
+      items: z.array(lineItem).min(1, "Add at least one item").max(200, "A purchase can have at most 200 items"),
+    })
+    .superRefine((data, ctx) => {
+      if (!data.purchaseId && !data.clientRequestId) {
+        ctx.addIssue({ code: "custom", path: ["clientRequestId"], message: "Missing request id" });
+      }
+      const ids = data.items.map((i) => i.id).filter(Boolean);
+      if (new Set(ids).size !== ids.length) {
+        ctx.addIssue({ code: "custom", path: ["items"], message: "The same item appears twice" });
+      }
+    });
+}
+
+export type PurchaseInput = z.input<ReturnType<typeof createPurchaseSchema>>;
+export type ValidPurchase = z.output<ReturnType<typeof createPurchaseSchema>>;

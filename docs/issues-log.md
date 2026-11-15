@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+9. **2026-11-18 · Optional "unit price" was rejected as missing ("expected nonoptional").** In Zod 4, a field built with `.transform()` is required unless `.optional()` comes before the transform.
+   **Fix:** `z.union([...]).optional().transform(...)` in `src/features/purchases/schema.ts`.
+
 8. **2026-11-17 · New `purchases` tables "not found in the schema cache" after running the SQL.** Supabase's API couldn't see the tables yet (the script hadn't applied, or the API hadn't refreshed).
    **Fix:** Checked with `select to_regclass('public.purchases');`, then re-ran the file or ran `notify pgrst, 'reload schema';`.
 

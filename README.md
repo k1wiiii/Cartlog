@@ -21,10 +21,10 @@ Family Groceries: a mobile-friendly app for one household to see what groceries 
    ```
    Then open http://localhost:3000.
 
-Run the database security tests (no Supabase needed):
+Run the tests (no Supabase needed): validation rules and the database security rules.
 
 ```bash
-npm run test:db
+npm test
 ```
 
 Problems we've hit and how we fixed them: [docs/issues-log.md](docs/issues-log.md).
@@ -43,18 +43,20 @@ src/
       layout.tsx          Checks the session, shows the header
       page.tsx            / : home
       household/          /household: members and invites
+      purchases/new/      /purchases/new: add a purchase
     layout.tsx            Root HTML layout, fonts, page title
     globals.css           Global styles (Tailwind)
   features/               The logic behind each feature
     auth/                 Sign in/up/out actions, login form, session checks
     household/            Create-household action and form, member queries
     invitations/          Invite links: create, cancel, accept
+    purchases/            Purchase form, validation (Zod) and save action
   components/ui/          Shared building blocks: Button, Card, Field, Alert
   lib/supabase/           Supabase clients for browser, server and proxy
   proxy.ts                Runs before every request: refreshes the session,
                           sends signed-out visitors to /login
 supabase/migrations/      Database tables and security rules (SQL)
-supabase/tests/           Database security tests (npm run test:db)
+supabase/tests/           Database tests (npm run test:db)
 docs/issues-log.md        Problems we've hit and how we fixed them
 ```
 

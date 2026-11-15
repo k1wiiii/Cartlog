@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { requireHousehold } from "@/features/auth/session";
 import { Card } from "@/components/ui";
@@ -21,10 +22,16 @@ async function HomeContent() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold text-stone-900">Welcome to {household.name}</h1>
+      <Link
+        href="/purchases/new"
+        className="flex min-h-16 items-center justify-center gap-2 rounded-2xl bg-emerald-700 px-5 text-lg font-semibold text-white shadow-sm hover:bg-emerald-800"
+      >
+        <span aria-hidden>🧾</span> Add a purchase
+      </Link>
       <Card>
         <p className="text-lg text-stone-700">
-          You&apos;re signed in{household.role === "admin" ? " as the household admin" : ""}. Receipts,
-          groceries, the shopping list and spending reports will appear here soon.
+          You&apos;re signed in{household.role === "admin" ? " as the household admin" : ""}. Groceries, the
+          shopping list and spending reports will appear here soon.
         </p>
       </Card>
     </div>
