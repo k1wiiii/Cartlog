@@ -1,0 +1,18 @@
+# Issues log
+
+Newest first. One or two lines each: the issue, then the fix.
+
+5. **2026-11-15 · "Uncached data during a navigation" warning on the home page.** The page awaited household data with no loading state of its own, so navigating to it couldn't be instant (dev-only warning).
+   **Fix:** Wrapped the data part of `src/app/(app)/page.tsx` in `<Suspense>` with a skeleton; every new page will follow this pattern.
+
+4. **2026-11-15 · `Date.now()` blocked during prerender on `/setup`.** Supabase reads the clock to check token expiry, which Next.js 16 doesn't allow while pre-rendering.
+   **Fix:** `await connection()` at the start of `createClient()` in `src/lib/supabase/server.ts`.
+
+3. **2026-11-15 · App crashed with "Invalid supabaseUrl".** The URL line in `.env.local` was doubled (`NAME=NAME=https://…`).
+   **Fix:** Corrected the line and restarted `npm run dev`.
+
+2. **2026-11-15 · `.env.local` still had placeholder values.** The keys hadn't been saved to the right file.
+   **Fix:** Filled in the URL and the public `sb_publishable_…` key in `.env.local` (not `.env.example`).
+
+1. **2026-11-15 · `npm run build` failed with "Supabase is not configured".** The settings were checked before the page was known to depend on a request.
+   **Fix:** Read the request before checking the settings in `src/lib/supabase/server.ts` (later replaced by fix 4).
