@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prefillFromExtraction } from "./prefill";
+import { KNOWN_NAME_NOTE, prefillFromExtraction } from "./prefill";
 import type { Extraction, ExtractedItem } from "./extraction-schema";
 
 const item = (p: Partial<ExtractedItem>): ExtractedItem => ({
@@ -26,13 +26,17 @@ test("fills store, date, total and items from the sample receipt", () => {
   assert.equal(r.date, "2026-11-12");
   assert.equal(r.total, "24.35");
   assert.deepEqual(r.rows, [
-    { name: "Magnolia Fresh Milk 1L", quantity: "2", price: "3.45" },
-    { name: "Songhe Rice 5kg", quantity: "1", price: "11.50" },
-    { name: "Banana", quantity: "1.2", price: "2.50" },
+    { name: "Magnolia Fresh Milk 1L", quantity: "2", price: "3.45", discount: "", receiptText: "Magnolia Fresh Milk 1L" },
+    { name: "Songhe Rice 5kg", quantity: "1", price: "11.50", discount: "", receiptText: "Songhe Rice 5kg" },
+    // The discount printed under the bananas goes on the bananas.
+    { name: "Banana", quantity: "1.2", price: "2.50", discount: "1.00", receiptText: "Banana" },
   ]);
-  assert.ok(r.notes.some((n) => n.includes("Discounts of $1.00")));
-  // Only the rice's quantity wasn't printed: a gentle note, not a blocker.
-  assert.deepEqual(r.flags, { "r1.quantity": { message: "Not on receipt; assumed 1", required: false } });
+  assert.deepEqual(r.notes, []);
+  // Gentle notes only, nothing that blocks saving.
+  assert.deepEqual(r.flags, {
+    "r1.quantity": { message: "Not on receipt; assumed 1", required: false },
+    "r2.discount": { message: "From “Member Discount” on the receipt", required: false },
+  });
 });
 
 test("when quantity x price doesn't match the printed line, the printed amount wins", () => {
@@ -40,7 +44,7 @@ test("when quantity x price doesn't match the printed line, the printed amount w
     extraction({ items: [item({ name: "Grapes", quantity: "0.456", unitPriceCents: 1290, lineTotalCents: 590 })] }),
     "2026-11-15",
   );
-  assert.deepEqual(r.rows, [{ name: "Grapes (0.456)", quantity: "1", price: "5.90" }]);
+  assert.deepEqual(r.rows, [{ name: "Grapes (0.456)", quantity: "1", price: "5.90", discount: "" }]);
   assert.equal(r.flags["r0.price"]?.required, true);
 });
 
@@ -56,7 +60,7 @@ test("future or missing dates fall back to today; missing values stay blank", ()
   assert.equal(blank.store, "");
   assert.equal(blank.date, "2026-11-15");
   assert.equal(blank.total, "");
-  assert.deepEqual(blank.rows, [{ name: "BREAD", quantity: "1", price: "" }]);
+  assert.deepEqual(blank.rows, [{ name: "BREAD", quantity: "1", price: "", discount: "", receiptText: "BREAD" }]);
   assert.deepEqual(blank.notes, []);
   // Everything unread must be checked before saving.
   for (const key of ["store", "date", "total", "r0.price"]) assert.equal(blank.flags[key]?.required, true, key);
@@ -92,4 +96,70 @@ test("values the reader wasn't confident about must be checked", () => {
   );
   for (const key of ["store", "total", "r0.name", "r0.price"]) assert.equal(r.flags[key]?.required, true, key);
   assert.equal(r.flags.date, undefined);
+});
+
+test("discounts go on the item printed above them; several add up", () => {
+  const r = prefillFromExtraction(
+    extraction({
+      uncertain: ["items.3.price"],
+      items: [
+        item({ name: "Milk", quantity: "2", unitPriceCents: 345, lineTotalCents: 690 }),
+        item({ name: "Promo", lineTotalCents: 100, kind: "discount" }),
+        item({ name: "Member Disc", lineTotalCents: 50, kind: "discount" }),
+        item({ name: "Promo", lineTotalCents: 20, kind: "discount" }),
+        item({ name: "Bread", lineTotalCents: 280 }),
+      ],
+    }),
+    "2026-11-15",
+  );
+  assert.deepEqual(r.rows.map((row) => row.discount), ["1.70", ""]);
+  // One of them wasn't read confidently, so the discount must be checked.
+  assert.equal(r.flags["r0.discount"]?.required, true);
+});
+
+test("whole-bill discounts, ones bigger than the item, or before any item stay as a note", () => {
+  const r = prefillFromExtraction(
+    extraction({
+      items: [
+        item({ name: "Opening promo", lineTotalCents: 30, kind: "discount" }),
+        item({ name: "Bread", lineTotalCents: 280 }),
+        item({ name: "$5 Voucher", lineTotalCents: 500, kind: "discount" }),
+        item({ name: "Eggs", lineTotalCents: 395 }),
+        item({ name: "Promo", lineTotalCents: 400, kind: "discount" }),
+        item({ name: "Rounding", lineTotalCents: 2, kind: "discount" }),
+      ],
+    }),
+    "2026-11-15",
+  );
+  assert.deepEqual(r.rows.map((row) => row.discount), ["", ""]);
+  assert.ok(r.notes.some((n) => n.includes("Discounts of $9.32")), r.notes.join());
+});
+
+test("names the household saved before replace the reader's names", () => {
+  const r = prefillFromExtraction(
+    extraction({
+      uncertain: ["items.0.name"],
+      items: [
+        item({ rawText: "MAGNOLIA FR MLK 1L", name: "Magnolia Fr Milk", lineTotalCents: 345 }),
+        item({ rawText: "PASAR EGGS 10S", name: "Pasar Eggs", lineTotalCents: 395 }),
+      ],
+    }),
+    "2026-11-15",
+    { 0: "Fresh milk" },
+  );
+  assert.deepEqual(
+    r.rows.map((row) => [row.name, row.receiptText]),
+    [["Fresh milk", "MAGNOLIA FR MLK 1L"], ["Pasar Eggs", "PASAR EGGS 10S"]],
+  );
+  // A gentle note, and no "not sure" check: the household chose this name.
+  assert.deepEqual(r.flags["r0.name"], { message: KNOWN_NAME_NOTE, required: false });
+  assert.equal(r.flags["r1.name"], undefined);
+});
+
+test("rows with the quantity added to the name aren't remembered", () => {
+  const r = prefillFromExtraction(
+    extraction({ items: [item({ rawText: "GRAPES", name: "Grapes", quantity: "0.456", unitPriceCents: 1290, lineTotalCents: 590 })] }),
+    "2026-11-15",
+  );
+  assert.equal(r.rows[0].receiptText, undefined);
 });

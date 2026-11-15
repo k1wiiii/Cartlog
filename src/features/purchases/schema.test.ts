@@ -39,8 +39,8 @@ test("a valid purchase is cleaned up and converted to cents", () => {
   const r = schema.parse(valid());
   assert.equal(r.store, "FairPrice Xtra");
   assert.equal(r.total, 1235);
-  assert.deepEqual(r.items[0], { name: "Milk", quantity: "2", unitPrice: 345, lineTotal: 690 });
-  assert.deepEqual(r.items[1], { name: "Bread", quantity: "1", unitPrice: null, lineTotal: 545 });
+  assert.deepEqual(r.items[0], { name: "Milk", quantity: "2", unitPrice: 345, lineTotal: 690, discount: null });
+  assert.deepEqual(r.items[1], { name: "Bread", quantity: "1", unitPrice: null, lineTotal: 545, discount: null });
 });
 
 test("unknown fields such as household_id are rejected", () => {
@@ -87,4 +87,16 @@ test("today is computed in the household timezone", () => {
   // 2026-11-17 20:00 UTC is already 18 Nov in Singapore.
   assert.equal(todayIn("Asia/Singapore", new Date("2026-11-17T20:00:00Z")), "2026-11-18");
   assert.equal(todayIn("UTC", new Date("2026-11-17T20:00:00Z")), "2026-11-17");
+});
+
+test("an item's discount is optional, in cents, and no more than its price", () => {
+  const withItem = (item: object) => ({ ...valid(), items: [{ name: "Milk", lineTotal: "6.90", ...item }] });
+  const parse = (input: object) => createPurchaseSchema({ today: "2026-11-18" }).safeParse(input);
+  const ok = parse(withItem({ discount: "1.00" }));
+  assert.equal(ok.success && ok.data.items[0].discount, 100);
+  const blank = parse(withItem({ discount: "" }));
+  assert.equal(blank.success && blank.data.items[0].discount, null);
+  assert.deepEqual(errorsOf(withItem({ discount: "6.90" })), []); // free
+  assert.ok(errorsOf(withItem({ discount: "6.91" })).some((e) => e.includes("more than the item")));
+  assert.ok(errorsOf(withItem({ discount: "-1" })).length > 0);
 });

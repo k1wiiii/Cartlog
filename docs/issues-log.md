@@ -2,6 +2,12 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+14. **2026-11-15 · Dev server kept serving the old purchase form after edits (hydration mismatch, "+ Add discount" missing in server HTML).** Turbopack's server-side cache went stale; touching the file didn't help.
+   **Fix:** Restart `npm run dev`.
+
+13. **2026-11-15 · Regex `\b` and `\/` stripped again (`BILL_WIDE` in `prefill.ts`) when edited by a script.** Same cause as entry 10.
+   **Fix:** Rewrote the line from a file; edit regexes only with the Edit tool.
+
 12. **2026-11-15 · Scanner showed "Opening photo…" while cleaning up.** In React 19, state set inside `startTransition` only shows when the transition ends.
    **Fix:** Set the stage just before `startTransition` in `scan-form.tsx`.
 

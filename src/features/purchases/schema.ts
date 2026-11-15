@@ -74,7 +74,11 @@ export function createPurchaseSchema(options: { today?: string } = {}) {
     name: singleLine("Item name", 200),
     quantity: quantity.default("1"),
     unitPrice: optionalMoney("Unit price"),
-    lineTotal: money("Line total"),
+    lineTotal: money("Line total"), // as printed, before the discount
+    discount: optionalMoney("Discount"), // taken off this line; blank = none
+    // The item's text as printed on a scanned receipt, so the household can
+    // remember the name chosen for it. Not stored with the purchase.
+    receiptText: z.string().max(300).optional(),
   });
 
   return z
@@ -102,6 +106,11 @@ export function createPurchaseSchema(options: { today?: string } = {}) {
       if (data.purchaseId && data.imageUrl) {
         ctx.addIssue({ code: "custom", path: ["imageUrl"], message: "A purchase's photo can't be changed" });
       }
+      data.items.forEach((item, i) => {
+        if (item.discount !== null && item.discount > item.lineTotal) {
+          ctx.addIssue({ code: "custom", path: ["items", i, "discount"], message: "Discount can't be more than the item's price" });
+        }
+      });
       const ids = data.items.map((i) => i.id).filter(Boolean);
       if (new Set(ids).size !== ids.length) {
         ctx.addIssue({ code: "custom", path: ["items"], message: "The same item appears twice" });

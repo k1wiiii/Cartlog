@@ -6,10 +6,17 @@ import { requireHousehold } from "@/features/auth/session";
 import { checkReceiptImage } from "./validate-image";
 import { extractReceipt } from "./extract-receipt";
 import type { Extraction } from "./extraction-schema";
+import { receiptTextKey } from "./name-memory";
 import { savePurchase, type SavePurchaseResult } from "@/features/purchases/actions";
 
 export type ScanResult =
-  | { ok: true; receiptPath: string; extraction: Extraction }
+  | {
+      ok: true;
+      receiptPath: string;
+      extraction: Extraction;
+      // Names this household saved before for the same printed text, by item index.
+      knownNames: Record<number, string>;
+    }
   | {
       ok: false;
       stage: "validation" | "upload" | "extraction";
@@ -62,7 +69,39 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
     return { ok: false, stage: "extraction", error: result.message, receiptPath: path, canEnterManually: true };
   }
 
-  return { ok: true, receiptPath: path, extraction: result.extraction };
+  // 4. Names the household chose before for the same printed text.
+  const knownNames = await lookUpItemNames(supabase, household.id, result.extraction);
+
+  return { ok: true, receiptPath: path, extraction: result.extraction, knownNames };
+}
+
+async function lookUpItemNames(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  extraction: Extraction,
+): Promise<Record<number, string>> {
+  const keys = extraction.items.map((item) => (item.kind === "item" ? receiptTextKey(item.rawText ?? item.name) : null));
+  const wanted = [...new Set(keys.filter((k): k is string => k !== null))];
+  if (wanted.length === 0) return {};
+
+  // RLS limits this to the caller's households; the filter picks this one.
+  const { data, error } = await supabase
+    .from("item_name_memory")
+    .select("receipt_text, item_name")
+    .eq("household_id", householdId)
+    .in("receipt_text", wanted);
+  if (error) {
+    console.error("[receipts] looking up item names failed:", error.message);
+    return {}; // scanning still works, just without remembered names
+  }
+
+  const byKey = new Map(data.map((r) => [r.receipt_text as string, r.item_name as string]));
+  const known: Record<number, string> = {};
+  keys.forEach((key, index) => {
+    const name = key ? byKey.get(key) : undefined;
+    if (name) known[index] = name;
+  });
+  return known;
 }
 
 /**

@@ -75,7 +75,8 @@ const PROMPT = `You read photos of grocery receipts. Reply with ONLY a JSON obje
 Rules:
 - If you cannot read a value clearly, use null. Never guess or invent values.
 - Amounts are plain numbers like 12.35 (no currency symbols).
-- Discounts and vouchers are "discount" lines with a positive line_total.
+- List lines in the order printed. Discounts, promotions and vouchers are "discount"
+  lines with a positive line_total, placed right after the item they are printed under.
 - Only add a "tax" line if tax is printed as a separate amount that is added to the total.
   If the receipt says GST is included in prices, do NOT add a tax line.
 - Do not include subtotal, total, payment, change or loyalty-points lines as items.`;

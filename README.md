@@ -50,9 +50,11 @@ src/
   features/               The logic behind each feature
     auth/                 Sign in/up/out actions, login form, session checks
     household/            Create-household action and form, member queries
+    inventory/            What's at home: status action, adding bought items (server only)
     invitations/          Invite links: create, cancel, accept
     purchases/            Purchase form, validation (Zod) and save action
-    receipts/             Receipt upload, photo checks, reading (Azure or AI), scan screen
+    receipts/             Receipt upload, photo checks, reading (Azure or AI), scan screen,
+                          household memory of item names (name-memory.ts)
       scanner/            In-browser "document scanner": find edges, straighten, clean up
   components/ui/          Shared building blocks: Button, Card, Field, Alert
   lib/supabase/           Supabase clients for browser, server and proxy

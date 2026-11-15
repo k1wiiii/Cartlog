@@ -4,3 +4,4 @@ export { Alert } from "./alert";
 export { Button } from "./button";
 export { Card } from "./card";
 export { Field } from "./field";
+export { Toast } from "./toast";

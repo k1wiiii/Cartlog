@@ -5,6 +5,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/features/auth/session";
 import { createPurchaseSchema } from "./schema";
+import { receiptTextKey } from "@/features/receipts/name-memory";
+import { addItemsToInventory } from "@/features/inventory/add-items";
 
 export type DuplicatePurchase = {
   id: string;
@@ -74,6 +76,7 @@ export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
       quantity: item.quantity,
       unit_price_cents: item.unitPrice,
       line_total_cents: item.lineTotal,
+      discount_cents: item.discount ?? 0,
     })),
     p_image_url: input.imageUrl ?? null,
     p_confirm_duplicate: input.confirmDuplicate ?? false,
@@ -117,8 +120,36 @@ export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
     return { ok: false, error: saveErrorMessage(undefined) };
   }
 
+  // 4. After a scanned receipt is saved: teach the household its item names,
+  //    and put the bought items into the inventory (marking finished ones
+  //    available again). Neither is part of the purchase: if one fails, the
+  //    purchase is still saved. The household is the session's, as above.
+  if (input.imageUrl && !row.already_saved) {
+    await rememberItemNames(supabase, household.id, input.items);
+    await addItemsToInventory(
+      supabase,
+      household.id,
+      input.items.map((item) => ({ name: item.name })),
+      input.date,
+    );
+  }
+
   refresh(); // show the saved purchase in lists and totals
   return { ok: true, purchaseId: row.purchase_id, alreadySaved: row.already_saved };
+}
+
+async function rememberItemNames(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  items: Array<{ name: string; receiptText?: string }>,
+) {
+  const names = items.flatMap((item) => {
+    const key = receiptTextKey(item.receiptText);
+    return key ? [{ receipt_text: key, item_name: item.name }] : [];
+  });
+  if (names.length === 0) return;
+  const { error } = await supabase.rpc("remember_item_names", { p_household_id: householdId, p_names: names });
+  if (error) console.error("[purchases] remembering item names failed:", error.message);
 }
 
 // Turns Zod issues into { "items.0.name": ["Item name is required"], ... }

@@ -37,7 +37,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
             </button>
           </form>
         </div>
-        <nav aria-label="Main" className="mx-auto flex max-w-3xl gap-1 px-4 pb-2">
+        <nav aria-label="Main" className="mx-auto flex max-w-3xl gap-1 overflow-x-auto whitespace-nowrap px-4 pb-2">
           <Link href="/" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
             Home
           </Link>
@@ -46,6 +46,9 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
           </Link>
           <Link href="/purchases/scan" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
             Scan
+          </Link>
+          <Link href="/inventory" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
+            Inventory
           </Link>
           <Link href="/household" className="min-h-11 rounded-lg px-3 py-2.5 text-base font-medium text-stone-700 hover:bg-stone-100">
             Household

@@ -11,17 +11,29 @@ import { saveReceiptPurchase } from "@/features/receipts/actions";
 import { formatDate } from "@/lib/format";
 import type { FieldFlags } from "@/features/receipts/prefill";
 
-type Row = { key: string; name: string; quantity: string; price: string };
+type Row = {
+  key: string;
+  name: string;
+  quantity: string;
+  price: string;
+  discount: string; // taken off this line (blank = none)
+  showDiscount: boolean; // the discount field is open
+  receiptText?: string; // the item as printed on a scanned receipt (for remembering names)
+};
 type Errors = Record<string, string>;
 
-const emptyRow = (key: string): Row => ({ key, name: "", quantity: "1", price: "" });
-const isBlank = (r: Row) => r.name.trim() === "" && r.price.trim() === "" && ["", "1"].includes(r.quantity.trim());
+const emptyRow = (key: string): Row => ({ key, name: "", quantity: "1", price: "", discount: "", showDiscount: false });
+const isBlank = (r: Row) =>
+  r.name.trim() === "" && r.price.trim() === "" && r.discount.trim() === "" && ["", "1"].includes(r.quantity.trim());
+
+// A row's discount in cents: 0 if blank, null if it isn't a valid amount.
+const discountCentsOf = (r: Row) => (r.discount.trim() === "" ? 0 : parseMoneyToCents(r.discount));
 
 export type PurchaseFormInitial = {
   store: string;
   date: string;
   total: string;
-  rows: Array<{ name: string; quantity: string; price: string }>;
+  rows: Array<{ name: string; quantity: string; price: string; discount?: string; receiptText?: string }>;
   // Fields a receipt scan wasn't sure about ("store", "r0.price", ...).
   flags?: FieldFlags;
 };
@@ -57,7 +69,7 @@ export function PurchaseForm({
   const newRow = () => emptyRow(`r${nextKey.current++}`);
   const [rows, setRows] = useState<Row[]>(() =>
     initial && initial.rows.length > 0
-      ? initial.rows.map((r, i) => ({ key: `r${i}`, ...r }))
+      ? initial.rows.map((r, i) => ({ key: `r${i}`, ...r, discount: r.discount ?? "", showDiscount: Boolean(r.discount) }))
       : [emptyRow("r0")],
   );
   // Scan flags the person has dealt with (edited the field or tapped "Looks right").
@@ -67,7 +79,7 @@ export function PurchaseForm({
     setChecked((prev) => (keys.every((k) => prev.has(k)) ? prev : new Set([...prev, ...keys])));
   const flagFor = (key: string) => (checked.has(key) ? undefined : flags[key]);
   // Required flags still open, in the order they appear on screen.
-  const openFlags = ["store", "date", "total", ...rows.flatMap((r) => ["name", "quantity", "price"].map((f) => `${r.key}.${f}`))]
+  const openFlags = ["store", "date", "total", ...rows.flatMap((r) => ["name", "quantity", "price", "discount"].map((f) => `${r.key}.${f}`))]
     .filter((key) => flags[key]?.required && !checked.has(key));
   // Set when the server finds a purchase with the same store, date and total.
   const [duplicate, setDuplicate] = useState<DuplicatePurchase | "unknown" | null>(null);
@@ -81,8 +93,11 @@ export function PurchaseForm({
   const money = (cents: number) => formatCents(cents, currency);
 
   // Live totals ---------------------------------------------------------------
+  // Printed price of each line, and what was paid after its discount.
   const lineTotals = rows.map((r) => lineTotalCents(r.quantity, r.price));
-  const itemsTotal = sumCents(lineTotals);
+  const lineDiscounts = rows.map(discountCentsOf);
+  const paidTotals = lineTotals.map((line, i) => (line === null ? null : line - Math.min(line, lineDiscounts[i] ?? 0)));
+  const itemsTotal = sumCents(paidTotals);
   const hasPricedItems = lineTotals.some((c) => c !== null);
   const totalCents = total.trim() === "" ? null : parseMoneyToCents(total);
   const difference = totalCents !== null && hasPricedItems ? totalCents - itemsTotal : 0;
@@ -126,6 +141,10 @@ export function PurchaseForm({
         if (lineTotalCents(r.quantity || "1", "0") === null) local[`${r.key}.quantity`] = "More than 0";
         else local[`${r.key}.price`] = "Enter a price, e.g. 3.45";
       }
+      const discount = discountCentsOf(r);
+      const line = lineTotalCents(r.quantity || "1", r.price);
+      if (discount === null) local[`${r.key}.discount`] = "Enter an amount, e.g. 1.00";
+      else if (line !== null && discount > line) local[`${r.key}.discount`] = "More than the item's price";
     });
     setErrors(local);
     setFormError(null);
@@ -159,6 +178,8 @@ export function PurchaseForm({
             quantity: r.quantity.trim() || "1",
             unitPrice: r.price,
             lineTotal: centsToInput(lineTotalCents(r.quantity || "1", r.price) ?? 0),
+            discount: r.discount.trim(),
+            ...(r.receiptText ? { receiptText: r.receiptText } : {}),
           })),
         });
 
@@ -177,7 +198,7 @@ export function PurchaseForm({
           const m = path.match(/^items\.(\d+)\.(\w+)$/);
           if (m) {
             const row = filled[Number(m[1])];
-            const field = m[2] === "name" ? "name" : m[2] === "quantity" ? "quantity" : "price";
+            const field = ["name", "quantity", "discount"].includes(m[2]) ? m[2] : "price";
             if (row) mapped[`${row.key}.${field}`] = messages[0];
           } else {
             mapped[path] = messages[0];
@@ -308,6 +329,8 @@ export function PurchaseForm({
         <ol className="space-y-3">
           {rows.map((row, index) => {
             const line = lineTotals[index];
+            const discount = lineDiscounts[index];
+            const discountKey = `${row.key}.discount`;
             return (
               <li key={row.key} className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_6rem_8rem]">
@@ -349,10 +372,52 @@ export function PurchaseForm({
                     onConfirm={flags[`${row.key}.price`]?.required ? () => markChecked(`${row.key}.price`) : undefined}
                   />
                 </div>
+                {row.showDiscount ? (
+                  <div className="mt-3 flex items-end gap-2">
+                    <div className="flex-1">
+                      <Field
+                        id={fieldId(discountKey)}
+                        label="Discount"
+                        value={row.discount}
+                        onChange={(e) => updateRow(row.key, { discount: e.target.value })}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        placeholder="0.00"
+                        hint="Promotion or discount taken off this item"
+                        error={errors[discountKey]}
+                        warning={flagFor(discountKey)?.message}
+                        onConfirm={flags[discountKey]?.required ? () => markChecked(discountKey) : undefined}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateRow(row.key, { showDiscount: true });
+                      requestAnimationFrame(() => document.getElementById(fieldId(discountKey))?.focus());
+                    }}
+                    className="mt-2 min-h-11 rounded-lg px-1 text-base font-medium text-emerald-800 underline-offset-2 hover:underline"
+                  >
+                    + Add discount
+                  </button>
+                )}
                 <div className="mt-3 flex items-center justify-between gap-3">
                   <p className="text-base text-stone-600">
-                    Line total:{" "}
-                    <span className="font-semibold text-stone-900">{line === null ? "—" : money(line)}</span>
+                    {line !== null && discount ? (
+                      <>
+                        Paid:{" "}
+                        <span className="font-semibold text-stone-900">{money(line - Math.min(line, discount))}</span>{" "}
+                        <span className="text-sm text-stone-500">
+                          ({money(line)} − {money(Math.min(line, discount))})
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        Line total:{" "}
+                        <span className="font-semibold text-stone-900">{line === null ? "—" : money(line)}</span>
+                      </>
+                    )}
                   </p>
                   <button
                     type="button"

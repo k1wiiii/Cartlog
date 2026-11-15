@@ -146,7 +146,7 @@ export function ScanForm({ today, currency }: { today: string; currency: string 
 
   // Review step: the reading, pre-filled into the normal purchase form.
   if (scanned) {
-    const prefill = prefillFromExtraction(scanned.extraction, today);
+    const prefill = prefillFromExtraction(scanned.extraction, today, scanned.knownNames);
     const notes = prefill.notes; // field problems are highlighted on the fields
     return (
       <div className="space-y-4">
