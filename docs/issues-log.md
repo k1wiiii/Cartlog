@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+11. **2026-11-15 · Azure "RequestDisallowedByAzure" when creating Document Intelligence in Southeast Asia.** Azure for Students only allows a fixed set of regions.
+   **Fix:** Check Policy → Assignments → "Allowed resource deployment regions" and create the resource in one of the listed regions.
+
 10. **2026-11-15 · Scan review: Save didn't jump to item fields that needed checking.** The field-ID pattern lost its backslashes (`/^(rd+).(w+)$/`) when edited by a script.
    **Fix:** Restored `/^(r\d+)\.(\w+)$/` in `purchase-form.tsx` and checked it in the browser.
 

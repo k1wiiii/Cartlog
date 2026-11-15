@@ -7,7 +7,7 @@ const item = (p: Partial<ExtractedItem>): ExtractedItem => ({
   rawText: null, name: null, quantity: null, unitPriceCents: null, lineTotalCents: null, kind: "item", ...p,
 });
 const extraction = (p: Partial<Extraction>): Extraction => ({
-  storeName: "FairPrice", purchaseDate: "2026-11-12", currency: "SGD", totalCents: 2435, items: [], warnings: [], ...p,
+  storeName: "FairPrice", purchaseDate: "2026-11-12", currency: "SGD", totalCents: 2435, items: [], warnings: [], uncertain: [], ...p,
 });
 
 test("fills store, date, total and items from the sample receipt", () => {
@@ -77,4 +77,19 @@ test("row flags follow the form's row keys, skipping discount lines", () => {
   );
   assert.equal(r.rows[0].name, "Eggs");
   assert.equal(r.flags["r0.price"]?.required, true);
+});
+
+test("values the reader wasn't confident about must be checked", () => {
+  const r = prefillFromExtraction(
+    extraction({
+      uncertain: ["store", "total", "items.1.name", "items.1.price"],
+      items: [
+        item({ name: "Disc", lineTotalCents: 50, kind: "discount" }),
+        item({ name: "Eggs", quantity: "1", lineTotalCents: 395 }),
+      ],
+    }),
+    "2026-11-15",
+  );
+  for (const key of ["store", "total", "r0.name", "r0.price"]) assert.equal(r.flags[key]?.required, true, key);
+  assert.equal(r.flags.date, undefined);
 });

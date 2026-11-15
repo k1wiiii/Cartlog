@@ -42,3 +42,8 @@ next-env.d.ts
 
 # Allow the committed example env file
 !.env.example
+
+# receipt test kit: real receipts are personal, keep them off GitHub
+/receipt-eval/cases/*
+!/receipt-eval/cases/example-*
+/receipt-eval/results/

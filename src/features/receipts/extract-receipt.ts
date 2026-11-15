@@ -1,8 +1,15 @@
 import "server-only"; // build fails if this file is ever imported into browser code
 
 import { parseExtraction, type Extraction } from "./extraction-schema";
+import { extractWithAzure, isAzureConfigured } from "./extract-azure";
 
 // -----------------------------------------------------------------------------
+// Which reader is used (RECEIPT_READER in .env.local):
+//   azure  Azure Document Intelligence receipt model (see extract-azure.ts)
+//   ai     a general vision AI model (below)
+// When unset: Azure if it's configured, otherwise the AI model.
+// If Azure fails and the AI model is configured, the AI model is tried next.
+//
 // Receipt extraction with a vision AI model, called ONLY from the server.
 //
 // Any OpenAI-compatible chat API works (e.g. NUS SoCLaaS with Qwen3-VL,
@@ -21,6 +28,20 @@ export type ExtractResult =
   | { ok: false; reason: "not_configured" | "timeout" | "provider_error" | "unreadable"; message: string };
 
 const TIMEOUT_MS = 60_000;
+
+// Reads a receipt photo with the configured reader.
+export async function extractReceipt(image: Uint8Array, mime: string): Promise<ExtractResult> {
+  const reader = process.env.RECEIPT_READER?.trim().toLowerCase() || (isAzureConfigured() ? "azure" : "ai");
+  if (reader !== "azure") return extractWithAi(image, mime);
+
+  const result = await extractWithAzure(image);
+  // RECEIPT_NO_FALLBACK=1 is used by the test kit, to measure each reader alone.
+  if (result.ok || result.reason === "unreadable" || !isExtractionConfigured() || process.env.RECEIPT_NO_FALLBACK === "1") {
+    return result;
+  }
+  console.error("[receipts] azure failed, trying the AI model instead");
+  return extractWithAi(image, mime);
+}
 
 function getConfig() {
   const baseUrl = process.env.RECEIPT_AI_BASE_URL?.replace(/\/+$/, "");
@@ -60,7 +81,7 @@ Rules:
 - Do not include subtotal, total, payment, change or loyalty-points lines as items.`;
 
 // Sends the photo to the AI and returns validated data, or a reason it failed.
-export async function extractReceipt(image: Uint8Array, mime: string): Promise<ExtractResult> {
+export async function extractWithAi(image: Uint8Array, mime: string): Promise<ExtractResult> {
   const config = getConfig();
   if (!config) {
     return {

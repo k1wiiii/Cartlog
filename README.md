@@ -12,7 +12,7 @@ Family Groceries: a mobile-friendly app for one household to see what groceries 
    ```bash
    npm install
    ```
-3. Copy `.env.example` to `.env.local` and fill in your Supabase project URL and public anon/publishable key. Never use the service_role/secret key. For receipt scanning, also set `RECEIPT_AI_BASE_URL`, `RECEIPT_AI_API_KEY` and `RECEIPT_AI_MODEL` (server only, no `NEXT_PUBLIC_`).
+3. Copy `.env.example` to `.env.local` and fill in your Supabase project URL and public anon/publishable key. Never use the service_role/secret key. For receipt scanning, also set `RECEIPT_AI_BASE_URL`, `RECEIPT_AI_API_KEY` and `RECEIPT_AI_MODEL` and/or `AZURE_DOCINT_ENDPOINT` and `AZURE_DOCINT_KEY` for Azure Document Intelligence (server only, no `NEXT_PUBLIC_`; see `.env.example`).
 4. In the Supabase SQL Editor, run each file in `supabase/migrations/` once, oldest first.
 5. In Supabase → Authentication → URL Configuration, set Site URL to `http://localhost:3000` and add `http://localhost:3000/auth/callback` to Redirect URLs.
 6. Start the app:
@@ -60,6 +60,8 @@ src/
 supabase/migrations/      Database tables and security rules (SQL)
 supabase/tests/           Database tests (npm run test:db)
 docs/issues-log.md        Problems we've hit and how we fixed them
+receipt-eval/             Receipt test kit: score the AI on real receipts (see its README)
+scripts/                  Developer scripts (npm run eval:receipts)
 ```
 
 Folders in brackets, like `(auth)`, group pages without changing their URLs.

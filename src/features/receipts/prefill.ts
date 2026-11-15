@@ -29,11 +29,17 @@ export function prefillFromExtraction(x: Extraction, today: string): PurchasePre
   const must = (key: string, message: string) => (flags[key] = { message, required: true });
   const note = (key: string, message: string) => (flags[key] = { message, required: false });
 
+  // Read, but the reader wasn't confident (Azure confidence scores).
+  const unsure = new Set(x.uncertain);
+  const NOT_SURE = "Not sure this was read right; please check";
+
   if (!x.storeName) must("store", "Couldn't read the store name");
+  else if (unsure.has("store")) must("store", NOT_SURE);
 
   let date = today;
   if (x.purchaseDate && x.purchaseDate >= "2000-01-01" && x.purchaseDate <= today) {
     date = x.purchaseDate;
+    if (unsure.has("date")) must("date", NOT_SURE);
   } else if (x.purchaseDate) {
     must("date", `Receipt date (${x.purchaseDate}) looks wrong; set to today`);
   } else {
@@ -41,11 +47,12 @@ export function prefillFromExtraction(x: Extraction, today: string): PurchasePre
   }
 
   if (x.totalCents === null) must("total", "Couldn't read the total");
+  else if (unsure.has("total")) must("total", NOT_SURE);
 
   const rows: PrefillRow[] = [];
   let discountCents = 0;
 
-  for (const item of x.items) {
+  for (const [index, item] of x.items.entries()) {
     if (item.kind === "discount") {
       // The form has no negative lines. The receipt total already includes
       // discounts, so the difference shows up in the total check instead.
@@ -78,6 +85,15 @@ export function prefillFromExtraction(x: Extraction, today: string): PurchasePre
       else note(`${key}.price`, "Line total not read; check the price");
       if (!qty) note(`${key}.quantity`, "Not on receipt; assumed 1");
     }
+
+    // Values that were read but not confidently. Never weaken a stronger flag.
+    const row = rows[rows.length - 1];
+    const flagUnsure = (field: "name" | "quantity" | "price") => {
+      if (unsure.has(`items.${index}.${field}`) && !flags[`${key}.${field}`]?.required) must(`${key}.${field}`, NOT_SURE);
+    };
+    if (row.name) flagUnsure("name");
+    if (row.price) flagUnsure("price");
+    if (row.quantity !== "1" || qty === "1") flagUnsure("quantity");
   }
 
   if (rows.length === 0) {

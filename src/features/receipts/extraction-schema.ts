@@ -80,6 +80,10 @@ export type Extraction = {
   totalCents: number | null;
   items: ExtractedItem[];
   warnings: string[];
+  // Values the reader read but isn't confident about, to highlight for
+  // checking: "store", "date", "total", "items.<i>.name|quantity|price"
+  // (i = index in items). Readers without confidence scores leave it empty.
+  uncertain: string[];
 };
 
 // Parses the AI's reply (JSON, possibly wrapped in ``` fences) into a safe,
@@ -96,16 +100,44 @@ export function parseExtraction(reply: string): Extraction | null {
   if (!parsed.success) return null;
   const r = parsed.data;
 
-  const items: ExtractedItem[] = r.items
-    .map((i) => ({
-      rawText: i.raw_text,
-      name: i.name ?? i.raw_text,
-      quantity: i.quantity,
-      unitPriceCents: i.unit_price,
-      lineTotalCents: i.line_total,
-      kind: i.kind,
-    }))
-    .filter((i) => i.name !== null || i.lineTotalCents !== null);
+  const items: ExtractedItem[] = r.items.map((i) => ({
+    rawText: i.raw_text,
+    name: i.name ?? i.raw_text,
+    quantity: i.quantity,
+    unitPriceCents: i.unit_price,
+    lineTotalCents: i.line_total,
+    kind: i.kind,
+  }));
+
+  return finishExtraction({
+    storeName: r.store_name,
+    purchaseDate: r.purchase_date,
+    currency: r.currency,
+    totalCents: r.total,
+    items,
+    uncertain: [],
+  });
+}
+
+// Shared by every reader: drops empty lines and adds warnings for anything
+// that needs checking.
+export function finishExtraction(x: Omit<Extraction, "warnings">): Extraction {
+  // Keep "items.<i>" keys pointing at the right line after dropping empties.
+  const kept: ExtractedItem[] = [];
+  const newIndex = new Map<number, number>();
+  x.items.forEach((item, i) => {
+    if (item.name === null && item.lineTotalCents === null) return;
+    newIndex.set(i, kept.length);
+    kept.push(item);
+  });
+  const uncertain = x.uncertain.flatMap((key) => {
+    const m = key.match(/^items\.(\d+)\.(\w+)$/);
+    if (!m) return [key];
+    const j = newIndex.get(Number(m[1]));
+    return j === undefined ? [] : [`items.${j}.${m[2]}`];
+  });
+  const items = kept;
+  const r = { store_name: x.storeName, purchase_date: x.purchaseDate, total: x.totalCents };
 
   const warnings: string[] = [];
   if (!r.store_name) warnings.push("Store name couldn't be read.");
@@ -128,11 +160,12 @@ export function parseExtraction(reply: string): Extraction | null {
   }
 
   return {
-    storeName: r.store_name,
-    purchaseDate: r.purchase_date,
-    currency: r.currency,
-    totalCents: r.total,
+    storeName: x.storeName,
+    purchaseDate: x.purchaseDate,
+    currency: x.currency,
+    totalCents: x.totalCents,
     items,
     warnings,
+    uncertain,
   };
 }

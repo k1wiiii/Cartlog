@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test:db": "node --test supabase/tests/*.test.mjs",
     "test:unit": "node --import tsx --test src/**/*.test.ts",
-    "test": "npm run test:unit && npm run test:db"
+    "test": "npm run test:unit && npm run test:db",
+    "eval:receipts": "node --conditions=react-server --env-file=.env.local --import tsx scripts/eval-receipts.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
