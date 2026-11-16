@@ -22,7 +22,7 @@ export function InvitePanel({ householdName }: { householdName: string }) {
 
   async function share(link: string) {
     try {
-      await navigator.share({ title: `Join ${householdName}`, text: `Join our household on Family Groceries`, url: link });
+      await navigator.share({ title: `Join ${householdName}`, text: `Join our household on Cartlog`, url: link });
     } catch {
       // Share sheet closed or unsupported: nothing to do.
     }

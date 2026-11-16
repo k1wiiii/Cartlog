@@ -2,6 +2,12 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+46. **2026-11-16 · Audit: two feedback messages sent at the same moment could both pass the 20-per-day limit (each counted 19).**
+   **Fix:** The rate-limit trigger takes a per-person advisory lock before counting (`20261130000000`).
+
+45. **2026-11-16 · Audit: two reorders saved at once could mix their orders, and a stale screen (missing an item) could give two items the same position.**
+   **Fix:** `reorder_inventory_items()` takes a per-household advisory lock and renumbers every item 1..n in one statement (unlisted items after, in their current order); covered by a DB test.
+
 44. **2026-11-16 · A failed drag or delete showed the message twice ("Couldn't save the new order. We couldn't save the new order…").**
    **Fix:** The inventory actions now return just "Please try again."; the list adds which item or action failed.
 

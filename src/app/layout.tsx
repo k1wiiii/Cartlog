@@ -21,8 +21,12 @@ const brand = Abril_Fatface({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Family Groceries", template: "%s · Family Groceries" },
+  title: { default: "Cartlog", template: "%s · Cartlog" },
   description: "Track what groceries you have, what to buy, and what you spend.",
+  applicationName: "Cartlog",
+  // Installed to an iPhone home screen: full-screen, named "Cartlog". The
+  // icon is app/apple-icon.png; the manifest (app/manifest.ts) covers Android.
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Cartlog" },
 };
 
 export const viewport: Viewport = {

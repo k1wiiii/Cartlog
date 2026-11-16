@@ -13,7 +13,7 @@ export default function LoginPage() {
         <div aria-hidden className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-700 text-3xl">
           🛒
         </div>
-        <h1 className="text-3xl font-bold text-stone-900">Family Groceries</h1>
+        <h1 className="font-brand text-4xl text-emerald-800">Cartlog</h1>
         <p className="mt-2 text-lg text-stone-600">What we have, what we need, what we spend.</p>
       </div>
       <Card>

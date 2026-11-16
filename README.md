@@ -1,7 +1,7 @@
 # Grocery-app
 A small project to help my household keep track of our grocery
 
-Family Groceries: a mobile-friendly app for one household to see what groceries we have, what we need to buy, and how much we spend.
+Cartlog: a mobile-friendly app for one household to see what groceries we have, what we need to buy, and how much we spend.
 
 **Stack:** Next.js (App Router) + Tailwind CSS, Supabase (Postgres, Auth, Row Level Security).
 

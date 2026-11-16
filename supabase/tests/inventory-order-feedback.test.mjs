@@ -70,6 +70,19 @@ test("an item added after a drag lands at the end, not in the middle", async () 
   assert.equal(list.at(-1).name, "Zucchini");
 });
 
+test("a stale screen (missing some items) can't create duplicate positions", async () => {
+  const ids = (await order(H)).map((i) => i.id);
+  // The phone only knows about the last two items and moves them to the top.
+  const partial = [ids.at(-1), ids.at(-2)];
+  await reorder(ALICE, H, partial);
+  const after = await order(H);
+  assert.deepEqual(after.slice(0, 2).map((i) => i.id), partial);
+  // Everything else follows in its previous order, and positions are 1..n.
+  assert.deepEqual(after.slice(2).map((i) => i.id), ids.slice(0, -2));
+  assert.deepEqual(after.map((i) => i.sort_order), after.map((_, n) => n + 1));
+  await reorder(ALICE, H, ids); // put it back
+});
+
 test("bad orders are refused: empty, repeated or missing ids", async () => {
   const [a] = (await order(H)).map((i) => i.id);
   for (const bad of [[], [a, a], [a, null]]) {

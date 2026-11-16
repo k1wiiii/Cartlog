@@ -24,7 +24,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   return (
     <html lang="en" className={forum.variable}>
       <body className="flex min-h-screen items-center justify-center bg-stone-50 px-4 font-sans text-stone-900">
-        <title>Something went wrong · Family Groceries</title>
+        <title>Something went wrong · Cartlog</title>
         <main role="alert" className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-black/5">
           <div aria-hidden className="text-5xl">🛒</div>
           <h1 className="text-2xl font-bold">Something went wrong</h1>
