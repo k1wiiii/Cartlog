@@ -4,7 +4,7 @@ import { withoutDeleted } from "./ledger-optimistic";
 import type { LedgerPurchase } from "./queries";
 
 const purchase = (id: string, totalCents: number, items: Array<[string, number]>): LedgerPurchase => ({
-  id, date: "2026-11-15", store: "Shop", currency: "SGD", totalCents,
+  id, date: "2026-11-15", store: "Shop", currency: "SGD", totalCents, createdAt: "2026-11-15T10:00:00Z",
   items: items.map(([itemId, paidCents]) => ({ id: itemId, name: itemId, quantity: "1", paidCents })),
 });
 const list = [purchase("p1", 932, [["gum", 10], ["mint", 20], ["cheese", 899]]), purchase("p2", 450, [["only", 450]])];

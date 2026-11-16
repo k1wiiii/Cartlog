@@ -73,7 +73,8 @@ test("other households can't read, add to, change or delete your inventory", asy
   assert.deepEqual(await as(db, BOB, () => rows(db, "select * from public.inventory_items where household_id=$1", [H])), []);
   assert.match(await tryAdd(BOB, H, { name: "Sneaky" }), /row-level security/);
   assert.equal(await as(db, BOB, () => affected(db, "update public.inventory_items set status='finished' where id=$1", [item.id])), 0);
-  assert.equal(await as(db, BOB, () => affected(db, "delete from public.inventory_items where id=$1", [item.id])), 0);
+  assert.equal(await as(db, BOB, () => affected(db, "update public.inventory_items set deleted_at=now() where id=$1", [item.id])), 0);
+  assert.ok(await as(db, BOB, () => errorOf(db, "delete from public.inventory_items where id=$1", [item.id]))); // no hard deletes at all
   const [still] = await rows(db, "select status from public.inventory_items where id=$1", [item.id]);
   assert.equal(still.status, "available");
 });
@@ -91,7 +92,7 @@ test("signed-out users get nothing", async () => {
   assert.ok(await as(db, "anon", () => errorOf(db, "insert into public.inventory_items (household_id, name) values ($1, 'x')", [H])));
 });
 
-test("inventory and purchases are independent: no foreign key, deletes don't cascade either way", async () => {
+test("inventory and purchases are independent: no foreign key, deleting one leaves the other", async () => {
   const fks = await rows(
     db,
     `select ccu.table_name as refers_to
@@ -112,13 +113,13 @@ test("inventory and purchases are independent: no foreign key, deletes don't cas
 
   // Finishing, then deleting, the inventory item leaves the purchase alone.
   await as(db, ALICE, () => rows(db, "update public.inventory_items set status='finished' where id=$1", [item.id]));
-  await as(db, ALICE, () => rows(db, "delete from public.inventory_items where id=$1", [item.id]));
+  await as(db, ALICE, () => rows(db, "update public.inventory_items set deleted_at=now() where id=$1", [item.id]));
   const [{ c: lines }] = await rows(db, "select count(*)::int as c from public.purchase_line_items where purchase_id=$1", [purchase.purchase_id]);
   assert.equal(lines, 1);
 
   // Deleting a purchase leaves the inventory alone.
   const other = await add(ALICE, H, { name: "Soy sauce" });
-  await as(db, ALICE, () => rows(db, "delete from public.purchases where id=$1", [purchase.purchase_id]));
+  await as(db, ALICE, () => rows(db, "select * from public.delete_purchase($1, $2)", [H, purchase.purchase_id]));
   assert.equal((await rows(db, "select 1 from public.inventory_items where id=$1", [other.id])).length, 1);
 });
 
@@ -144,8 +145,11 @@ test("bought items are added, and a finished item becomes available again", asyn
 test("an older receipt scanned late doesn't undo a newer change", async () => {
   await add(ALICE, H, { name: "Butter", status: "finished", last_purchased_date: "2026-11-10" });
   const r = await addBought(ALICE, H, "2026-11-02", [{ name: "Butter" }]);
-  assert.deepEqual(r, { added: 0, restocked: 0 });
-  assert.equal((await findItem(H, "Butter")).status, "finished");
+  assert.deepEqual(r, { added: 0, restocked: 1 }); // matched, but...
+  const butter = await findItem(H, "Butter");
+  assert.equal(butter.status, "finished"); // ...the newer "finished" stays
+  assert.equal(Number(butter.quantity), 1);
+  assert.equal(butter.last_purchased_date.toISOString?.().slice(0, 10) ?? butter.last_purchased_date, "2026-11-10");
 });
 
 test("only into your own household, with valid input", async () => {

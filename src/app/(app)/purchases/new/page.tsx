@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireHousehold } from "@/features/auth/session";
 import { todayIn } from "@/features/purchases/schema";
 import { PurchaseEntry } from "@/features/purchases/purchase-entry";
+import { getStoreNames } from "@/features/purchases/queries";
 import { randomId } from "@/lib/random-id";
 import { PurchaseEntrySkeleton } from "@/components/skeletons";
 
@@ -29,14 +30,19 @@ export default function NewPurchasePage({ searchParams }: PageProps<"/purchases/
 async function NewPurchaseContent({ searchParams }: Pick<PageProps<"/purchases/new">, "searchParams">) {
   // Request-time: checks the session, and gives today's date and a fresh
   // request id (so a double-tapped Save can never create two purchases).
-  await requireHousehold();
+  const { household } = await requireHousehold();
   const { mode } = await searchParams;
+  // The household's stores for the "Store name" suggestions. Started here
+  // but NOT awaited: the form renders straight away and the list streams in
+  // when the query finishes (it never rejects; no stores = no suggestions).
+  const storeNames = getStoreNames(household.id);
   return (
     <PurchaseEntry
       today={todayIn()}
       currency="SGD"
       initialRequestId={randomId()}
       initialMode={mode === "manual" ? "manual" : "scan"}
+      storeNames={storeNames}
     />
   );
 }

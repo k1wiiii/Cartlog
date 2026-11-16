@@ -11,6 +11,7 @@ import { saveReceiptPurchase } from "@/features/receipts/actions";
 import { formatDate } from "@/lib/format";
 import type { FieldFlags } from "@/features/receipts/prefill";
 import { emptyRow, isBlank, keyAfter, mergeScan, type Row } from "./merge-scan";
+import { StoreCombobox } from "./store-combobox";
 
 type Errors = Record<string, string>;
 
@@ -44,6 +45,7 @@ export function PurchaseForm({
   incoming,
   onStartAnother,
   startAnotherLabel = "Add another purchase",
+  storeNames,
 }: {
   today: string;
   currency: string;
@@ -53,6 +55,7 @@ export function PurchaseForm({
   incoming?: ScanIncoming; // a scanned receipt to add to the rows already here
   onStartAnother?: () => void; // replaces the built-in "add another" reset
   startAnotherLabel?: string;
+  storeNames?: Promise<string[]>; // the household's stores, for suggestions (arrives after the form shows)
 }) {
   const [requestId, setRequestId] = useState(initialRequestId);
   const [store, setStore] = useState(initial?.store ?? "");
@@ -292,18 +295,18 @@ export function PurchaseForm({
       ) : null}
 
       <section className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/5 sm:p-6">
-        <Field
+        <StoreCombobox
           id={fieldId("store")}
           label="Store name"
           value={store}
-          onChange={(e) => {
-            setStore(e.target.value);
+          stores={storeNames}
+          onChange={(value) => {
+            setStore(value);
             markChecked("store");
           }}
           warning={flagFor("store")?.message}
           onConfirm={flags.store?.required ? () => markChecked("store") : undefined}
           maxLength={120}
-          autoComplete="off"
           placeholder="e.g. FairPrice"
           error={errors.store}
         />

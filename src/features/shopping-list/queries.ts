@@ -42,6 +42,7 @@ export async function getListSuggestions(
     .from("inventory_items")
     .select("id, name, status")
     .eq("household_id", householdId)
+    .is("deleted_at", null)
     .in("status", ["finished", "running_low"])
     .order("name", { ascending: true })
     .limit(200);

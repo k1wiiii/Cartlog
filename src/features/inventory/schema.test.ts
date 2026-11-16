@@ -45,3 +45,13 @@ test("deleting and reordering take only item ids: never a household", async () =
   assert.equal(reorderInventorySchema.safeParse({ itemIds: [a], householdId: b }).success, false);
   assert.equal(reorderInventorySchema.safeParse({ itemIds: Array(2001).fill(a) }).success, false);
 });
+
+test("bought items may carry a quantity (above 0, at most 100000); it's optional", () => {
+  assert.deepEqual(inventoryItemsSchema.parse([{ name: " Milk ", quantity: 2 }, { name: "Bread" }]), [
+    { name: "Milk", quantity: 2 },
+    { name: "Bread" },
+  ]);
+  for (const quantity of [0, -1, 100_001, "2", Number.NaN]) {
+    assert.equal(inventoryItemsSchema.safeParse([{ name: "Milk", quantity }]).success, false, String(quantity));
+  }
+});

@@ -158,7 +158,7 @@ test("one tap adds an inventory item's name; other households' items are 'not fo
   assert.match(await as(db, BOB, () => errorOf(db, "select * from public.add_inventory_item_to_list($1, $2)", [H, inv.id])), /not_household_member/);
 
   // Deleting the inventory item leaves the list item alone (no link).
-  await as(db, ALICE, () => rows(db, "delete from public.inventory_items where id = $1", [inv.id]));
+  await as(db, ALICE, () => rows(db, "update public.inventory_items set deleted_at = now() where id = $1", [inv.id]));
   assert.equal((await rows(db, "select 1 from public.shopping_list_items where id = $1", [r.item_id])).length, 1);
 });
 
@@ -247,7 +247,7 @@ test("the report is only for your own household, with a sensible date range", as
 test("deleting a purchase never touches the shopping list, and the reverse", async () => {
   const { item_id } = await addItem(ALICE, H, "Cheese");
   const pid = await savePurchase(ALICE, H, { store: "Cold Storage", date: "2026-09-01", total: 900, items: [line("Cheese", 900)] });
-  await as(db, ALICE, () => rows(db, "delete from public.purchases where id = $1", [pid]));
+  await as(db, ALICE, () => rows(db, "select * from public.delete_purchase($1, $2)", [H, pid]));
   assert.equal((await rows(db, "select 1 from public.shopping_list_items where id = $1", [item_id])).length, 1);
 
   const pid2 = await savePurchase(ALICE, H, { store: "Cold Storage", date: "2026-09-02", total: 900, items: [line("Cheese", 900)] });

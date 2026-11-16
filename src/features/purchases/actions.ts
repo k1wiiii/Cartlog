@@ -37,12 +37,13 @@ export type SavePurchaseResult =
  * 2. Look up the household from the verified session. Anything the browser
  *    says about households is ignored (and unknown keys are rejected). A
  *    receipt photo must be inside this household's folder.
- * 3. Save the purchase and all its items with ONE database call,
- *    save_purchase() (or save_receipt_purchase() for a scanned receipt, which
- *    also stores the remembered names and the inventory update), which runs
- *    as a single transaction: either everything
- *    is saved or nothing is. The same call refuses likely duplicates unless
- *    the person has confirmed.
+ * 3. Save the purchase and all its items with ONE database call, which runs
+ *    as a single transaction: either everything is saved or nothing is.
+ *    A NEW purchase (scanned or typed in) goes through save_receipt_purchase(),
+ *    which also puts the items into the inventory (merged by name, quantities
+ *    added) and, for a scan, remembers the names chosen. An EDIT goes through
+ *    save_purchase() and leaves the inventory alone. Both refuse likely
+ *    duplicates unless the person has confirmed.
  */
 export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
   // 1. Validate.
@@ -73,9 +74,9 @@ export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
     line_total_cents: item.lineTotal,
     discount_cents: item.discount ?? 0,
   }));
-  const { data: result, error } = input.imageUrl
-    ? // A scanned receipt: the purchase, the names the household chose, and
-      // the inventory update are saved in ONE transaction, all or nothing.
+  const { data: result, error } = !input.purchaseId
+    ? // A new purchase: the purchase, the names the household chose (scans
+      // only), and the inventory update are saved in ONE transaction.
       await supabase.rpc("save_receipt_purchase", {
         p_household_id: household.id,
         p_client_request_id: input.clientRequestId,
@@ -83,15 +84,15 @@ export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
         p_purchase_date: input.date,
         p_total_amount_cents: input.total,
         p_items: items,
-        p_image_url: input.imageUrl,
+        p_image_url: input.imageUrl ?? null, // none when typed in by hand
         p_confirm_duplicate: input.confirmDuplicate ?? false,
-        p_names: namesToRemember(input.items),
-        p_inventory: inventoryItemsSchema.safeParse(input.items.map((item) => ({ name: item.name }))).data ?? [],
+        p_names: input.imageUrl ? namesToRemember(input.items) : [],
+        p_inventory: inventoryFrom(input.items),
       })
     : await supabase.rpc("save_purchase", {
         p_household_id: household.id,
-        p_purchase_id: input.purchaseId ?? null,
-        p_client_request_id: input.purchaseId ? null : input.clientRequestId,
+        p_purchase_id: input.purchaseId,
+        p_client_request_id: null,
         p_store_name: input.store,
         p_purchase_date: input.date,
         p_total_amount_cents: input.total,
@@ -175,7 +176,6 @@ export async function deletePurchaseLineItem(input: unknown): Promise<DeleteResu
     return { ok: false, error: deleteErrorMessage(error?.message) };
   }
 
-  if (row.purchase_deleted) await removeReceiptPhoto(supabase, row.image_url);
   refresh(); // the ledger and the report totals
   return {
     ok: true,
@@ -187,8 +187,10 @@ export async function deletePurchaseLineItem(input: unknown): Promise<DeleteResu
 }
 
 /**
- * Deletes a whole purchase (e.g. saved twice by mistake) with its items.
- * Same rules as above: id only, household from the session.
+ * Deletes a whole purchase (e.g. saved twice by mistake): a SOFT delete. The
+ * purchase, its items and its receipt photo stay in the database with
+ * deleted_at set; the ledger and the spending report skip it. Same rules as
+ * above: id only, household from the session.
  */
 export async function deletePurchase(input: unknown): Promise<DeleteResult> {
   const parsed = deletePurchaseSchema.safeParse(input);
@@ -205,19 +207,21 @@ export async function deletePurchase(input: unknown): Promise<DeleteResult> {
     if (error.message.includes("not_found")) refresh(); // show the current state
     return { ok: false, error: deleteErrorMessage(error.message) };
   }
-  const row = (Array.isArray(data) ? data[0] : data) as { image_url: string | null } | null;
-  await removeReceiptPhoto(supabase, row?.image_url ?? null);
+  if (!data) return { ok: false, error: deleteErrorMessage(undefined) };
   refresh();
   return { ok: true, purchaseDeleted: true, totalCents: null };
 }
 
-// A deleted purchase's receipt photo is no longer needed. Best effort:
-// Storage only lets members delete photos no purchase uses that are over an
-// hour old; a newer one is cleared by the next scan's clean-up instead.
-async function removeReceiptPhoto(supabase: Awaited<ReturnType<typeof createClient>>, path: string | null) {
-  if (!path) return;
-  const { error } = await supabase.storage.from("receipts").remove([path]);
-  if (error) console.error("[purchases] couldn't remove the receipt photo yet:", error.message);
+// Items for the inventory: the names as saved, with their quantities (the
+// database merges lines with the same name and adds up the quantities).
+function inventoryFrom(items: Array<{ name: string; quantity: string }>) {
+  return (
+    // Quantities are exact decimal text (up to 3 places), e.g. "2" or "0.57".
+    inventoryItemsSchema.safeParse(items.map((item) => ({ name: item.name, quantity: Number(item.quantity) }))).data ??
+    // A quantity out of range shouldn't stop the purchase saving: count 1 each.
+    inventoryItemsSchema.safeParse(items.map((item) => ({ name: item.name }))).data ??
+    []
+  );
 }
 
 function deleteErrorMessage(code: string | undefined) {

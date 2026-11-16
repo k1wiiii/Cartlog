@@ -11,7 +11,9 @@ export const updateItemStatusSchema = z.strictObject({
   newStatus: z.enum(INVENTORY_STATUSES, { error: "Status must be available, running low or finished" }),
 });
 
-// Items to put into the inventory after a receipt is saved.
+// Items to put into the inventory after a purchase is saved. Quantity is
+// optional (1 if left out); the database adds it to an item with the same
+// name (ignoring case and spacing) or adds a new item.
 export const inventoryItemsSchema = z
   .array(
     z.strictObject({
@@ -19,6 +21,7 @@ export const inventoryItemsSchema = z
         .string()
         .transform((s) => s.replace(/\s+/g, " ").trim().slice(0, 120))
         .pipe(z.string().min(1).regex(/^[^\p{Cc}]*$/u)),
+      quantity: z.number().positive().max(100_000).optional(),
     }),
   )
   .max(200);

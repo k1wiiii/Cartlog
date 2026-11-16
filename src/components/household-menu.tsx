@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { Check, ChevronDown, LogOut, MessageSquare, UserPlus, Users } from "lucide-react";
+import { Check, ChevronDown, LogOut, MessageSquare, RotateCcw, UserPlus, Users } from "lucide-react";
 import { Toast } from "@/components/ui";
 import { FeedbackDialog } from "@/features/feedback/feedback-dialog";
 import { switchHousehold } from "@/features/household/active-household";
@@ -116,6 +116,10 @@ export function HouseholdMenu({
           <Link href="/household" role="menuitem" className={item} onClick={() => setOpen(false)}>
             <Users aria-hidden className="size-5 text-stone-500" />
             Manage household
+          </Link>
+          <Link href="/trash" role="menuitem" className={item} onClick={() => setOpen(false)}>
+            <RotateCcw aria-hidden className="size-5 text-stone-500" />
+            Recently deleted
           </Link>
           <button
             type="button"

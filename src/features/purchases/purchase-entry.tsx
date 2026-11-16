@@ -23,11 +23,13 @@ export function PurchaseEntry({
   currency,
   initialRequestId,
   initialMode,
+  storeNames,
 }: {
   today: string;
   currency: string;
   initialRequestId: string;
   initialMode: EntryMode;
+  storeNames?: Promise<string[]>; // not awaited by the page: suggestions arrive when ready
 }) {
   const [mode, setMode] = useState<EntryMode>(initialMode);
   const [incoming, setIncoming] = useState<ScanIncoming | undefined>(undefined);
@@ -92,6 +94,7 @@ export function PurchaseEntry({
           initialRequestId={requestId}
           incoming={incoming}
           onStartAnother={startAnother}
+          storeNames={storeNames}
         />
       </div>
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { createElement, useCallback, useId, useOptimistic, useState, useTransition } from "react";
+import { createElement, useCallback, useId, useMemo, useOptimistic, useState, useTransition } from "react";
 import { Ban, BatteryLow, Check, GripVertical, ListPlus, Search, Trash2, type LucideIcon } from "lucide-react";
 import {
   DndContext,
@@ -16,11 +16,13 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { CSS } from "@dnd-kit/utilities";
 import { Dialog, Toast } from "@/components/ui";
+import { SortSelect } from "@/components/ui/sort-select";
 import { formatDate } from "@/lib/format";
 import { deleteInventoryItem, reorderInventoryItems, updateItemStatus } from "./actions";
 import { addInventoryItemToList } from "@/features/shopping-list/actions";
 import type { InventoryItem } from "./queries";
 import type { InventoryStatus } from "./schema";
+import { INVENTORY_SORTS, sortInventory, type InventorySort } from "./sort";
 
 // Colour-coded so the list can be scanned at a glance: green = available,
 // yellow = running low, grey = finished. `thumb` is the slider's coloured
@@ -59,6 +61,7 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
   const [shown, showChange] = useOptimistic(items, applyChange);
   const [, startTransition] = useTransition();
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<InventorySort>("custom"); // on screen only
   const [toast, setToast] = useState<{ message: string; tone: "error" | "info" } | null>(null);
   // Items added to the shopping list from here (shown as "On the list").
   const [addedToList, setAddedToList] = useState<ReadonlySet<string>>(new Set());
@@ -139,9 +142,15 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
   }
 
   const search = query.trim().toLowerCase();
-  const matches = search ? shown.filter((item) => item.name.toLowerCase().includes(search)) : shown;
-  // Moving items only makes sense on the whole list, not a search result.
-  const canReorder = !search && shown.length > 1;
+  // Sorted in the browser: no extra request. Recomputed only when the list,
+  // the search or the sort changes.
+  const matches = useMemo(() => {
+    const found = search ? shown.filter((item) => item.name.toLowerCase().includes(search)) : shown;
+    return sortInventory(found, sort);
+  }, [shown, search, sort]);
+  // Moving items only makes sense on the whole list in the household's own
+  // order, not a search result or another sort.
+  const canReorder = !search && sort === "custom" && shown.length > 1;
 
   if (items.length === 0) {
     return (
@@ -176,9 +185,16 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
             className="min-h-12 w-full rounded-xl bg-white py-3 pl-12 pr-4 text-base text-stone-900 ring-1 ring-stone-300 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-600"
           />
         </div>
-        <p className="px-1 text-sm text-stone-500" aria-live="polite">
-          {search ? `${matches.length} of ${shown.length} items · clear the search to move items` : `${shown.length} items`}
-        </p>
+        <div className="flex items-center justify-between gap-3 px-1">
+          <p className="min-w-0 text-sm text-stone-500" aria-live="polite">
+            {search
+              ? `${matches.length} of ${shown.length} items`
+              : sort !== "custom" && shown.length > 1
+                ? `${shown.length} items · pick “Your order” to move items`
+                : `${shown.length} items`}
+          </p>
+          {shown.length > 1 && <SortSelect value={sort} options={INVENTORY_SORTS} onChange={setSort} />}
+        </div>
       </div>
 
       {matches.length === 0 ? (
@@ -302,7 +318,7 @@ function InventoryRow({
             {...listeners}
             disabled={!canReorder}
             aria-label={`Move ${item.name}`}
-            title={canReorder ? "Drag to move" : "Clear the search to move items"}
+            title={canReorder ? "Drag to move" : "Clear the search and pick “Your order” to move items"}
             className={`flex h-11 w-10 shrink-0 touch-none items-center justify-center rounded-lg text-stone-400 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-30 ${
               isDragging ? "cursor-grabbing text-emerald-700" : "cursor-grab hover:bg-stone-100 hover:text-stone-600"
             }`}
@@ -316,6 +332,10 @@ function InventoryRow({
               }`}
             >
               {item.name}
+              {/* How many are at home, when more than one was bought (or a weight). */}
+              {!finished && item.quantity !== 1 && (
+                <span className="font-medium text-stone-500 no-underline"> × {item.quantity}</span>
+              )}
             </span>
             <span className="mt-0.5 block text-xs leading-tight text-stone-500">
               <span className={`font-semibold transition-colors duration-300 ease-in-out ${current.text}`}>{current.label}</span>

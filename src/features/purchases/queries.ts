@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { rankStoreNames } from "./store-names";
 
 export type LedgerItem = {
   id: string;
@@ -15,6 +16,7 @@ export type LedgerPurchase = {
   store: string | null;
   currency: string;
   totalCents: number; // integer cents
+  createdAt: string; // ISO timestamp: when it was saved
   items: LedgerItem[];
 };
 
@@ -34,6 +36,7 @@ export async function getPurchases(householdId: string, from: string, to: string
         "purchase_line_items (id, item_name, quantity, line_total_cents, discount_cents, sort_order)",
     )
     .eq("household_id", householdId)
+    .is("deleted_at", null) // soft-deleted purchases stay in the table, hidden
     .gte("purchase_date", from)
     .lte("purchase_date", to)
     .order("purchase_date", { ascending: false })
@@ -48,6 +51,7 @@ export async function getPurchases(householdId: string, from: string, to: string
     store_name: string | null;
     currency: string;
     total_amount_cents: number;
+    created_at: string;
     purchase_line_items: Array<{
       id: string;
       item_name: string;
@@ -63,6 +67,7 @@ export async function getPurchases(householdId: string, from: string, to: string
     store: p.store_name,
     currency: p.currency,
     totalCents: Number(p.total_amount_cents),
+    createdAt: p.created_at,
     items: [...p.purchase_line_items]
       .sort((a, b) => a.sort_order - b.sort_order)
       .map((i) => ({
@@ -72,4 +77,41 @@ export async function getPurchases(householdId: string, from: string, to: string
         paidCents: Number(i.line_total_cents) - Number(i.discount_cents),
       })),
   }));
+}
+
+// How many recent purchases the store suggestions are drawn from. Only the
+// store_name column is read, so this stays a small, fast query.
+const STORE_LOOKBACK = 1000;
+
+/**
+ * The household's stores for the "Store name" suggestions: each once, most
+ * visited first (see rankStoreNames). PostgREST has no SELECT DISTINCT, so
+ * this reads the store names of recent purchases (not deleted, not blank)
+ * and de-duplicates them here, ignoring case and spacing.
+ *
+ * Never throws: suggestions are a convenience, and the page passes this
+ * promise to the form without waiting for it, so a failure just means no
+ * suggestions. householdId must come from the session; RLS applies too.
+ */
+export async function getStoreNames(householdId: string): Promise<string[]> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("purchases")
+      .select("store_name")
+      .eq("household_id", householdId)
+      .is("deleted_at", null)
+      .not("store_name", "is", null)
+      .order("purchase_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(STORE_LOOKBACK);
+    if (error) {
+      console.error("[purchases] loading store names failed:", error.code);
+      return [];
+    }
+    return rankStoreNames((data ?? []).map((row) => row.store_name as string | null));
+  } catch (e) {
+    console.error("[purchases] loading store names failed:", e instanceof Error ? e.message : e);
+    return [];
+  }
 }

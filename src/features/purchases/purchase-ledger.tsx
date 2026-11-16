@@ -1,12 +1,14 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { formatCents } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { deletePurchase, deletePurchaseLineItem } from "./actions";
 import type { LedgerPurchase } from "./queries";
 import { withoutDeleted, type LedgerRemoval } from "./ledger-optimistic";
+import { SortSelect } from "@/components/ui/sort-select";
+import { LEDGER_SORTS, sortLedger, type LedgerSort } from "./sort";
 
 // What's being confirmed: one item, or a whole purchase.
 type Pending = LedgerRemoval & { name: string };
@@ -21,6 +23,8 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
   const [confirming, setConfirming] = useState<Pending | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [shown, showDeleted] = useOptimistic(purchases, withoutDeleted);
+  const [sort, setSort] = useState<LedgerSort>("date"); // on screen only, no extra request
+  const sorted = useMemo(() => sortLedger(shown, sort), [shown, sort]);
   const [, startTransition] = useTransition();
 
   const toggle = (id: string) =>
@@ -55,9 +59,12 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
 
   return (
     <section aria-labelledby="purchases-heading" className="space-y-3">
-      <h2 id="purchases-heading" className="px-1 text-lg font-semibold text-stone-900">
-        Purchases
-      </h2>
+      <div className="flex items-center justify-between gap-3 px-1">
+        <h2 id="purchases-heading" className="text-lg font-semibold text-stone-900">
+          Purchases
+        </h2>
+        {shown.length > 1 && <SortSelect value={sort} options={LEDGER_SORTS} onChange={setSort} />}
+      </div>
       {message && (
         <p
           role="status"
@@ -70,7 +77,7 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
       )}
 
       <ul className="space-y-2">
-        {shown.map((p) => {
+        {sorted.map((p) => {
           const expanded = open.has(p.id);
           const label = p.store ?? "Unknown store";
           return (

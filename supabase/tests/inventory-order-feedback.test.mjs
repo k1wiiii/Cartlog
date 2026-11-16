@@ -15,6 +15,8 @@ const addItems = (user, household, names) =>
   );
 const order = (household) =>
   rows(db, "select id, name, sort_order from public.inventory_items where household_id = $1 order by sort_order, name", [household]);
+const activeOrder = (household) =>
+  rows(db, "select id, name, sort_order from public.inventory_items where household_id = $1 and deleted_at is null order by sort_order, name", [household]);
 const reorder = (user, household, ids) =>
   as(db, user, async () => (await rows(db, "select public.reorder_inventory_items($1, $2::uuid[]) as n", [household, ids]))[0].n);
 
@@ -90,12 +92,16 @@ test("bad orders are refused: empty, repeated or missing ids", async () => {
   }
 });
 
-test("members can delete their own items; other households can't", async () => {
+test("members can (soft-)delete their own items; other households can't", async () => {
   await addItems(ALICE, H, ["Old jam"]);
   const jam = (await order(H)).find((i) => i.name === "Old jam");
-  assert.equal(await as(db, BOB, () => affected(db, "delete from public.inventory_items where id = $1", [jam.id])), 0);
-  assert.equal(await as(db, ALICE_PARTNER, () => affected(db, "delete from public.inventory_items where id = $1 and household_id = $2", [jam.id, H])), 1);
-  assert.equal((await order(H)).some((i) => i.name === "Old jam"), false);
+  assert.equal(await as(db, BOB, () => affected(db, "update public.inventory_items set deleted_at = now() where id = $1", [jam.id])), 0);
+  assert.equal(await as(db, ALICE_PARTNER, () => affected(db, "update public.inventory_items set deleted_at = now() where id = $1 and household_id = $2", [jam.id, H])), 1);
+  assert.equal((await activeOrder(H)).some((i) => i.name === "Old jam"), false);
+  // Reordering skips it (no place for a deleted item, and no error).
+  const ids = (await activeOrder(H)).map((i) => i.id);
+  await reorder(ALICE, H, [...ids].reverse());
+  assert.deepEqual((await activeOrder(H)).map((i) => i.sort_order), ids.map((_, n) => n + 1));
 });
 
 test("sort_order can't be used to move an item to another household", async () => {

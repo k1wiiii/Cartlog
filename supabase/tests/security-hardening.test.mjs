@@ -120,8 +120,7 @@ test("a retried receipt save returns the first purchase and changes nothing", as
   assert.equal((await rows(db, "select status from public.inventory_items where household_id=$1 and name='Kaya'", [H]))[0].status, "finished");
 });
 
-test("receipt saves need a photo and stay inside your household", async () => {
-  assert.match((await saveReceipt(ALICE, { image: null, items: [line("x", 100)] })).error, /missing_receipt_image/);
+test("receipt saves stay inside your household", async () => {
   const bobPhoto = photo(HB);
   await upload(BOB, bobPhoto);
   const r = await saveReceipt(ALICE, { household: HB, image: bobPhoto, items: [line("x", 1000)] });

@@ -1,4 +1,4 @@
-import { useId, type ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
 // Labelled text input with a large tap target, plus an optional hint, error,
 // or "please check" warning (amber) with a "Looks right" button.
@@ -8,6 +8,8 @@ export function Field({
   error,
   warning,
   onConfirm,
+  after,
+  inputClassName = "",
   className = "",
   id: idProp,
   ...input
@@ -17,6 +19,8 @@ export function Field({
   error?: string;
   warning?: string; // e.g. a value the receipt scan couldn't read
   onConfirm?: () => void; // shows a "Looks right" button next to the warning
+  after?: ReactNode; // shown over/under the input, e.g. a button and a suggestion list
+  inputClassName?: string;
 } & ComponentProps<"input">) {
   const autoId = useId();
   const id = idProp ?? `${autoId}-input`;
@@ -28,6 +32,7 @@ export function Field({
         {label}
         {tone === "warning" ? <span className="sr-only"> (please check)</span> : null}
       </label>
+      <div className="relative">
       <input
         {...input}
         id={id}
@@ -39,8 +44,10 @@ export function Field({
             : tone === "warning"
               ? "border-amber-500 bg-amber-50 ring-1 ring-amber-400 focus:border-amber-600 focus:ring-amber-500/40"
               : "border-stone-300 bg-white focus:border-emerald-600 focus:ring-emerald-600/30"
-        }`}
+        } ${inputClassName}`}
       />
+      {after}
+      </div>
       {tone === "error" ? (
         <span id={messageId} className="mt-1 block text-sm font-medium text-red-700">
           {error}

@@ -41,6 +41,7 @@ export async function updateItemStatus(itemId: unknown, newStatus: unknown): Pro
     .update({ status: input.newStatus })
     .eq("id", input.itemId)
     .eq("household_id", household.id)
+    .is("deleted_at", null)
     .select("id, status")
     .maybeSingle();
 
@@ -59,10 +60,13 @@ export async function updateItemStatus(itemId: unknown, newStatus: unknown): Pro
 export type InventoryActionResult = { ok: true } | { ok: false; error: string };
 
 /**
- * Removes an item from the inventory. Same rules as above: the browser only
- * sends the item's id, the household comes from the session, and the delete
- * only matches an item in that household (RLS checks it again). Purchases and
- * the shopping list aren't linked to inventory items, so they're unaffected.
+ * Removes an item from the inventory: a SOFT delete. The row stays in the
+ * table with deleted_at set, and every list skips it (buying it again starts
+ * a fresh item). Same rules as above: the browser only sends the item's id,
+ * the household comes from the session, and the update only matches a
+ * not-yet-deleted item in that household (RLS checks it again; the database
+ * no longer allows hard deletes). Purchases and the shopping list aren't
+ * linked to inventory items, so they're unaffected.
  */
 export async function deleteInventoryItem(input: unknown): Promise<InventoryActionResult> {
   const parsed = deleteInventoryItemSchema.safeParse(input);
@@ -72,9 +76,10 @@ export async function deleteInventoryItem(input: unknown): Promise<InventoryActi
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("inventory_items")
-    .delete()
+    .update({ deleted_at: new Date().toISOString() })
     .eq("id", parsed.data.itemId)
     .eq("household_id", household.id)
+    .is("deleted_at", null)
     .select("id");
 
   if (error) {

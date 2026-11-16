@@ -24,7 +24,7 @@ export type AddItemsResult = { ok: true; added: number; restocked: number } | { 
 export async function addItemsToInventory(
   supabase: SupabaseClient,
   householdId: string,
-  items: Array<{ name: string }>,
+  items: Array<{ name: string; quantity?: number }>,
   purchaseDate: string, // YYYY-MM-DD, the receipt's date
 ): Promise<AddItemsResult> {
   const parsed = inventoryItemsSchema.safeParse(items);

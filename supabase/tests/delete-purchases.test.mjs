@@ -24,6 +24,8 @@ async function savePurchase(user, household, { store = "Shop", date = "2026-11-1
 }
 const itemsOf = (purchaseId) =>
   rows(db, "select id, item_name, line_total_cents, discount_cents from public.purchase_line_items where purchase_id = $1 order by sort_order", [purchaseId]);
+const deletedAt = async (purchaseId) =>
+  (await rows(db, "select deleted_at from public.purchases where id = $1", [purchaseId]))[0]?.deleted_at;
 const totalOf = async (purchaseId) =>
   (await rows(db, "select total_amount_cents from public.purchases where id = $1", [purchaseId]))[0]?.total_amount_cents;
 const deleteItem = (user, household, itemId) =>
@@ -72,13 +74,13 @@ test("the spending report shows the corrected total straight away", async () => 
   assert.equal(after.purchase_count, added.purchase_count);
 });
 
-test("deleting the last item deletes the purchase", async () => {
+test("deleting the last item soft-deletes the purchase", async () => {
   const id = await savePurchase(ALICE, H, { total: 450, items: [line("Only thing", 450)] });
   const [only] = await itemsOf(id);
   const r = await deleteItem(ALICE, H, only.id);
   assert.equal(r.purchase_deleted, true);
   assert.equal(r.purchase_id, id);
-  assert.equal(await totalOf(id), undefined);
+  assert.ok(await deletedAt(id)); // kept, marked deleted
 });
 
 test("the total never goes below zero", async () => {
@@ -89,15 +91,19 @@ test("the total never goes below zero", async () => {
   assert.equal(Number(await totalOf(id)), 0);
 });
 
-test("deleting a whole purchase removes its items, and returns its photo path", async () => {
+test("deleting a whole purchase soft-deletes it (items kept), and returns its photo path", async () => {
   const photo = `${H}/2026/${"0".repeat(8)}-0000-4000-8000-${"1".repeat(12)}.jpg`;
   await as(db, ALICE, () => db.query("insert into storage.objects (bucket_id, name) values ('receipts', $1)", [photo]));
   const id = await savePurchase(ALICE, H, { total: 700, items: [line("X", 300), line("Y", 400)], image: photo });
 
   const r = await as(db, ALICE, async () => (await rows(db, "select * from public.delete_purchase($1, $2)", [H, id]))[0]);
   assert.equal(r.image_url, photo);
-  assert.equal(await totalOf(id), undefined);
-  assert.equal((await itemsOf(id)).length, 0);
+  assert.ok(await deletedAt(id));
+  assert.equal((await itemsOf(id)).length, 2); // kept with it
+  // A deleted purchase can't be changed, or its items deleted.
+  assert.match(await as(db, ALICE, () => errorOf(db, "update public.purchases set store_name = 'x' where id = $1", [id])), /purchase_not_found/);
+  const [x] = await itemsOf(id);
+  assert.match(await as(db, ALICE, () => errorOf(db, "select * from public.delete_purchase_line_item($1, $2)", [H, x.id])), /not_found/);
   // Deleting it again: not found.
   assert.match(await as(db, ALICE, () => errorOf(db, "select * from public.delete_purchase($1, $2)", [H, id])), /purchase_not_found/);
 });

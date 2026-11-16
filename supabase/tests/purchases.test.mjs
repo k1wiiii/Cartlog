@@ -65,7 +65,7 @@ test("outsiders cannot read, add to, change or delete another household's purcha
     assert.equal((await rows(db, "select 1 from public.purchase_line_items where household_id=$1", [H])).length, 0);
     assert.ok(await errorOf(db, "insert into public.purchases (household_id, purchase_date, total_amount_cents) values ($1, '2026-11-10', 100)", [H]));
     assert.equal(await affected(db, "update public.purchases set total_amount_cents=1 where id=$1", [p]), 0);
-    assert.equal(await affected(db, "delete from public.purchases where id=$1", [p]), 0);
+    assert.equal(await affected(db, "update public.purchases set deleted_at=now() where id=$1", [p]), 0);
     assert.equal(await affected(db, "update public.purchase_line_items set line_total_cents=1 where purchase_id=$1", [p]), 0);
     assert.equal(await affected(db, "delete from public.purchase_line_items where purchase_id=$1", [p]), 0);
   });
@@ -94,7 +94,8 @@ test("members can correct and delete purchases", async () => {
   const p = await insertPurchase(ALICE, H);
   await as(db, CAROL, async () => {
     assert.equal(await affected(db, "update public.purchases set store_name='Sheng Siong', total_amount_cents=2000 where id=$1", [p]), 1);
-    assert.equal(await affected(db, "delete from public.purchases where id=$1", [p]), 1);
+    assert.equal(await affected(db, "update public.purchases set deleted_at=now() where id=$1", [p]), 1); // soft delete
+    assert.ok(await errorOf(db, "delete from public.purchases where id=$1", [p])); // no hard deletes
   });
 });
 
@@ -124,11 +125,11 @@ test("a retried save with the same request id is rejected as a duplicate", async
   assert.match(await as(db, ALICE, () => errorOf(db, sql, [H, key])), /duplicate|unique/i);
 });
 
-test("deleting a purchase removes its items; deleting a household removes everything", async () => {
+test("deleting a purchase keeps it and its items (soft); deleting a household removes everything", async () => {
   const p = await insertPurchase(ALICE, H);
   await insertItem(ALICE, p, H);
-  await as(db, ALICE, () => db.query("delete from public.purchases where id=$1", [p]));
-  assert.equal((await rows(db, "select 1 from public.purchase_line_items where purchase_id=$1", [p])).length, 0);
+  await as(db, ALICE, () => db.query("select * from public.delete_purchase($1, $2)", [H, p]));
+  assert.equal((await rows(db, "select 1 from public.purchase_line_items where purchase_id=$1", [p])).length, 1);
 
   const pb = await insertPurchase(BOB, HB);
   await insertItem(BOB, pb, HB);
