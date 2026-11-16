@@ -11,6 +11,7 @@ import {
   setCheckedSchema,
   type ShoppingListItem,
 } from "./schema";
+import { logSupabaseError } from "@/lib/supabase/log-error";
 
 /**
  * Server Actions for the shared shopping list.
@@ -70,7 +71,7 @@ export async function addShoppingListItem(input: unknown): Promise<AddItemResult
   const row = (Array.isArray(data) ? data[0] : data) as { item_id: string; already_on_list: boolean } | null;
 
   if (error || !row) {
-    if (error) console.error("[shopping-list] add failed:", error.message);
+    if (error) logSupabaseError("[shopping-list] add failed", error);
     return { ok: false, error: listErrorMessage(error?.message) };
   }
 
@@ -96,7 +97,7 @@ export async function addInventoryItemToList(input: unknown): Promise<AddItemRes
     | null;
 
   if (error || !row) {
-    if (error) console.error("[shopping-list] add from inventory failed:", error.message);
+    if (error) logSupabaseError("[shopping-list] add from inventory failed", error);
     return { ok: false, error: listErrorMessage(error?.message) };
   }
 
@@ -122,7 +123,7 @@ export async function setShoppingListItemChecked(input: unknown): Promise<ListAc
     .maybeSingle();
 
   if (error) {
-    console.error("[shopping-list] tick failed:", error.message);
+    logSupabaseError("[shopping-list] tick failed", error);
     // Unticking "Milk" while another "Milk" is already back on the list.
     if (error.code === "23505") return { ok: false, error: "That item is already on the list." };
     return { ok: false, error: "We couldn't update the list. Please try again." };
@@ -147,7 +148,7 @@ export async function removeShoppingListItem(input: unknown): Promise<ListAction
     .select("id");
 
   if (error) {
-    console.error("[shopping-list] remove failed:", error.message);
+    logSupabaseError("[shopping-list] remove failed", error);
     return { ok: false, error: "We couldn't remove that item. Please try again." };
   }
   if (!data || data.length === 0) return { ok: false, error: NOT_FOUND };
@@ -169,7 +170,7 @@ export async function clearCheckedItems(): Promise<ListActionResult & { removed?
     .select("id");
 
   if (error) {
-    console.error("[shopping-list] clear failed:", error.message);
+    logSupabaseError("[shopping-list] clear failed", error);
     return { ok: false, error: "We couldn't clear the ticked items. Please try again." };
   }
 

@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { logSupabaseError } from "@/lib/supabase/log-error";
 import { requireHousehold } from "@/features/auth/session";
 import { deleteInventoryItemSchema, reorderInventorySchema, updateItemStatusSchema, type InventoryStatus } from "./schema";
 
@@ -46,7 +47,7 @@ export async function updateItemStatus(itemId: unknown, newStatus: unknown): Pro
     .maybeSingle();
 
   if (error) {
-    console.error("[inventory] status update failed:", error.message);
+    logSupabaseError("[inventory] status update failed", error);
     return { ok: false, error: "We couldn't update this item. Please try again." };
   }
   if (!data) {
@@ -83,7 +84,7 @@ export async function deleteInventoryItem(input: unknown): Promise<InventoryActi
     .select("id");
 
   if (error) {
-    console.error("[inventory] delete failed:", error.message);
+    logSupabaseError("[inventory] delete failed", error);
     return { ok: false, error: "Please try again." };
   }
   refresh(); // the list, without it (or as it is now, if someone else got there first)
@@ -110,7 +111,7 @@ export async function reorderInventoryItems(input: unknown): Promise<InventoryAc
     p_item_ids: parsed.data.itemIds,
   });
   if (error) {
-    console.error("[inventory] reorder failed:", error.message);
+    logSupabaseError("[inventory] reorder failed", error);
     refresh(); // show the order that's actually saved
     return { ok: false, error: "Please try again." };
   }

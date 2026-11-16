@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
 
-export async function createTestDb() {
+// `only(file)` picks which migrations to run (default: all of them), for
+// tests that rebuild a database in a particular half-migrated state.
+export async function createTestDb({ only = () => true } = {}) {
   const db = new PGlite();
   await db.exec(`
     create role anon nologin;
@@ -49,10 +51,12 @@ export async function createTestDb() {
     grant execute on function storage.foldername(text) to anon, authenticated;
   `);
   for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(join(migrationsDir, file), "utf8"));
+    if (only(file)) await db.exec(readMigration(file));
   }
   return db;
 }
+
+export const readMigration = (file) => readFileSync(join(migrationsDir, file), "utf8");
 
 export async function signUp(db, id, email, meta = {}) {
   await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`, [id, email, meta]);

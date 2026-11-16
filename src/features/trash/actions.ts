@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/features/auth/session";
+import { logSupabaseError } from "@/lib/supabase/log-error";
 
 export type RestoreResult = { ok: true } | { ok: false; error: string };
 
@@ -35,7 +36,7 @@ export async function restoreInventoryItem(input: unknown): Promise<RestoreResul
     if (error.message.includes("inventory_item_not_found")) {
       return { ok: false, error: "It was already restored or isn't here any more." };
     }
-    console.error("[trash] restoring an item failed:", error.code);
+    logSupabaseError("[trash] restoring an item failed", error);
     return { ok: false, error: "Please try again." };
   }
   return { ok: true };
@@ -61,7 +62,7 @@ export async function restorePurchase(input: unknown): Promise<RestoreResult> {
     if (error.message.includes("purchase_not_found")) {
       return { ok: false, error: "It was already restored or isn't here any more." };
     }
-    console.error("[trash] restoring a purchase failed:", error.code);
+    logSupabaseError("[trash] restoring a purchase failed", error);
     return { ok: false, error: "Please try again." };
   }
   return { ok: true };

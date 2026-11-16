@@ -7,6 +7,7 @@ import { requireHousehold } from "@/features/auth/session";
 import { createPurchaseSchema, deleteLineItemSchema, deletePurchaseSchema } from "./schema";
 import { receiptTextKey } from "@/features/receipts/name-memory";
 import { inventoryItemsSchema } from "@/features/inventory/schema";
+import { logSupabaseError } from "@/lib/supabase/log-error";
 
 export type DuplicatePurchase = {
   id: string;
@@ -106,7 +107,7 @@ export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
     | null;
 
   if (error || !row) {
-    if (error) console.error("[purchases] save failed:", error.message);
+    if (error) logSupabaseError("[purchases] save failed", error);
     return { ok: false, error: saveErrorMessage(error?.message) };
   }
 
@@ -171,7 +172,7 @@ export async function deletePurchaseLineItem(input: unknown): Promise<DeleteResu
     | { purchase_id: string; purchase_deleted: boolean; total_amount_cents: number | string; image_url: string | null }
     | null;
   if (error || !row) {
-    if (error) console.error("[purchases] delete item failed:", error.message);
+    if (error) logSupabaseError("[purchases] delete item failed", error);
     if (error?.message.includes("not_found")) refresh(); // show the current state
     return { ok: false, error: deleteErrorMessage(error?.message) };
   }
@@ -203,7 +204,7 @@ export async function deletePurchase(input: unknown): Promise<DeleteResult> {
     p_purchase_id: parsed.data.purchaseId,
   });
   if (error) {
-    console.error("[purchases] delete purchase failed:", error.message);
+    logSupabaseError("[purchases] delete purchase failed", error);
     if (error.message.includes("not_found")) refresh(); // show the current state
     return { ok: false, error: deleteErrorMessage(error.message) };
   }

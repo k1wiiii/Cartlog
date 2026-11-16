@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+47. **2026-11-16 · Deleting purchases ("permission denied for table purchases", 42501) and adding stock (ON CONFLICT error) failed on the live database.** Only the ALTER TABLE/grant part of `20261202000000` had been run, so the old functions (hard DELETE, upsert on the dropped index) were still in place.
+   **Fix:** Run `20261202000000` in full, then `20261203000000` again; regression test `soft-delete-partial-repair`. Write actions now log the full Supabase error (code, details, hint) on the server.
+
 46. **2026-11-16 · Audit: two feedback messages sent at the same moment could both pass the 20-per-day limit (each counted 19).**
    **Fix:** The rate-limit trigger takes a per-person advisory lock before counting (`20261130000000`).
 

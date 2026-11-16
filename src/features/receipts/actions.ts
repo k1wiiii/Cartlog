@@ -9,6 +9,7 @@ import { extractReceipt } from "./extract-receipt";
 import type { Extraction } from "./extraction-schema";
 import { receiptTextKey } from "./name-memory";
 import { savePurchase, type SavePurchaseResult } from "@/features/purchases/actions";
+import { logSupabaseError } from "@/lib/supabase/log-error";
 
 export type ScanResult =
   | {
@@ -52,7 +53,7 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
   const { error: limitError } = await supabase.rpc("claim_receipt_scan", { p_household_id: household.id });
   if (limitError) {
     const limited = limitError.message.includes("scan_limit_reached");
-    if (!limited) console.error("[receipts] scan limit check failed:", limitError.message);
+    if (!limited) logSupabaseError("[receipts] scan limit check failed", limitError);
     return {
       ok: false,
       stage: "limit",
@@ -76,7 +77,7 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
   });
 
   if (uploadError) {
-    console.error("[receipts] upload failed:", uploadError.message);
+    logSupabaseError("[receipts] upload failed", uploadError);
     return {
       ok: false,
       stage: "upload",
@@ -128,7 +129,7 @@ async function removeAbandonedPhotos(supabase: Awaited<ReturnType<typeof createC
     if (abandoned.length === 0) return;
 
     const { error } = await supabase.storage.from("receipts").remove(abandoned);
-    if (error) console.error("[receipts] removing abandoned photos failed:", error.message);
+    if (error) logSupabaseError("[receipts] removing abandoned photos failed", error);
   } catch (e) {
     console.error("[receipts] removing abandoned photos failed:", e instanceof Error ? e.message : e);
   }
@@ -150,7 +151,7 @@ async function lookUpItemNames(
     .eq("household_id", householdId)
     .in("receipt_text", wanted);
   if (error) {
-    console.error("[receipts] looking up item names failed:", error.message);
+    logSupabaseError("[receipts] looking up item names failed", error);
     return {}; // scanning still works, just without remembered names
   }
 
