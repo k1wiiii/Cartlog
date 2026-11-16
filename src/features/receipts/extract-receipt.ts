@@ -2,7 +2,7 @@ import "server-only"; // build fails if this file is ever imported into browser 
 
 import { parseExtraction, type Extraction } from "./extraction-schema";
 import { extractWithAzure, isAzureConfigured } from "./extract-azure";
-import { applyTidyNames, linesToTidy, parseTidyReply, TIDY_PROMPT } from "./tidy-names";
+import { applyTidyNames, flagUntidiedNames, linesToTidy, NAME_RULES, parseTidyReply, TIDY_PROMPT } from "./tidy-names";
 import { dictionaryPrompt, type DictionaryEntry } from "./name-memory";
 
 // -----------------------------------------------------------------------------
@@ -46,7 +46,8 @@ export async function extractReceipt(image: Uint8Array, mime: string, options: E
   const result = await extractWithAzure(image);
   if (result.ok) {
     // Azure reads the amounts; the AI model (if set up) tidies the names.
-    return { ...result, extraction: await tidyNames(result.extraction, options) };
+    // Any name still just the printed text is flagged for checking.
+    return { ...result, extraction: flagUntidiedNames(await tidyNames(result.extraction, options)) };
   }
   // RECEIPT_NO_FALLBACK=1 is used by the test kit, to measure each reader alone.
   if (result.reason === "unreadable" || !isExtractionConfigured() || process.env.RECEIPT_NO_FALLBACK === "1") {
@@ -56,7 +57,10 @@ export async function extractReceipt(image: Uint8Array, mime: string, options: E
   return extractWithAi(image, mime, options);
 }
 
-const TIDY_TIMEOUT_MS = 20_000;
+// The reply repeats each line's original_text (so names can't land on the
+// wrong line), which roughly doubles its length: a 30-line receipt took up
+// to ~20 s with the current model. 45 s leaves room; the page waits anyway.
+const TIDY_TIMEOUT_MS = 45_000;
 
 // Turns Azure's printed names ("A BUTTER UNSALTD227G") into everyday ones
 // ("Unsalted Butter") with the text AI model. Sends only the item lines.
@@ -73,7 +77,7 @@ export async function tidyNames(x: Extraction, options: ExtractOptions = {}): Pr
       body: JSON.stringify({
         model: config.model,
         temperature: 0,
-        max_tokens: 2000,
+        max_tokens: 8000, // up to 200 lines, each with both names
         messages: [
           { role: "system", content: TIDY_PROMPT + dictionaryPrompt(options.dictionary ?? []) },
           { role: "user", content: JSON.stringify(lines.map((l) => l.text)) },
@@ -88,7 +92,7 @@ export async function tidyNames(x: Extraction, options: ExtractOptions = {}): Pr
     }
     const body = (await response.json().catch(() => null)) as { choices?: Array<{ message?: { content?: unknown } }> } | null;
     const content = body?.choices?.[0]?.message?.content;
-    const names = typeof content === "string" ? parseTidyReply(content, lines.length) : null;
+    const names = typeof content === "string" ? parseTidyReply(content, lines.map((l) => l.text)) : null;
     if (!names) {
       console.error("[receipts] name tidy-up: unusable reply, keeping the printed names");
       return x;
@@ -115,7 +119,10 @@ export function isExtractionConfigured() {
 // The reply is untrusted: extraction-schema.ts validates every field, and the
 // money maths (sharing a receipt-wide discount across items) is done in code
 // with exact integer cents (prefill.ts), not left to the model's arithmetic.
-const PROMPT = `You read photos of grocery receipts. Reply with ONLY a JSON object, no other text:
+const PROMPT = `You read photos of grocery receipts.
+${NAME_RULES}
+
+Reply with ONLY a JSON object, no other text:
 {
   "store_name": string | null,
   "purchase_date": "YYYY-MM-DD" | null,
@@ -124,8 +131,8 @@ const PROMPT = `You read photos of grocery receipts. Reply with ONLY a JSON obje
   "receipt_discount": number | null,   // discounts for the WHOLE bill, as a positive number (see rules)
   "items": [
     {
-      "original_text": string,         // the item line EXACTLY as printed, abbreviations and all
-      "normalized_name": string | null,// a clean, human-readable product name (see rules)
+      "original_text": string,         // REQUIRED: the item line EXACTLY as printed, abbreviations and all
+      "normalized_name": string,       // REQUIRED: the clean, generic grocery name (see the naming rules above)
       "quantity": number | null,       // how many were bought (see rules)
       "unit_price": number | null,     // price for ONE unit
       "line_total": number | null,     // the amount printed for this line, BEFORE its discounts
@@ -135,12 +142,7 @@ const PROMPT = `You read photos of grocery receipts. Reply with ONLY a JSON obje
   ]
 }
 Rules:
-1. Names
-   - "original_text" is copied character for character from the receipt, e.g. "A BUTTER UNSALTD227G".
-   - "normalized_name" is what a shopper would call it: expand abbreviations, fix capitals, drop
-     codes and pack sizes unless they matter, e.g. "A BUTTER UNSALTD227G" -> "Unsalted Butter",
-     "MAGNOLIA FR MLK 1L" -> "Magnolia Fresh Milk 1L", "PASAR EGGS 10S" -> "Eggs (10 pack)".
-     If you can't tell what the product is, use null.
+1. Names: every item has BOTH "original_text" and "normalized_name", following the naming rules above.
 2. Quantity: never just assume 1.
    - Look for multiplier text such as "3 @ 2.00", "3 x 2.00", "2 PCS @ 1.50" or "QTY 3":
      quantity = 3, unit_price = 2.00.

@@ -23,6 +23,7 @@ import { addInventoryItemToList } from "@/features/shopping-list/actions";
 import type { InventoryItem } from "./queries";
 import type { InventoryStatus } from "./schema";
 import { INVENTORY_SORTS, sortInventory, type InventorySort } from "./sort";
+import { SLIDE_MS, useSwipeLeft } from "./swipe";
 
 // Colour-coded so the list can be scanned at a glance: green = available,
 // yellow = running low, grey = finished. `thumb` is the slider's coloured
@@ -95,12 +96,39 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
     });
   }
 
+  // From the status slider or a swipe. "Finished" also puts the item on the
+  // shopping list (the server does both); the tick shows at once.
   function changeStatus(item: InventoryItem, status: InventoryStatus) {
     if (item.status === status) return;
-    // The list then shows the status the server has, which may not be the
-    // one it had when tapped (someone else may have changed it), so the
-    // message doesn't claim either.
-    run({ kind: "status", id: item.id, status }, () => updateItemStatus(item.id, status), `Couldn't change “${item.name}”.`);
+    const wasOnList = addedToList.has(item.id);
+    const setOnList = (on: boolean) =>
+      setAddedToList((prev) => {
+        const next = new Set(prev);
+        if (on) next.add(item.id);
+        else next.delete(item.id);
+        return next;
+      });
+    if (status === "finished") setOnList(true);
+    startTransition(async () => {
+      showChange({ kind: "status", id: item.id, status });
+      try {
+        const result = await updateItemStatus(item.id, status);
+        // On failure the list shows the status the server has, which may not
+        // be the one it had when tapped, so the message doesn't claim either.
+        if (!result.ok) {
+          setOnList(wasOnList);
+          setToast({ message: `Couldn't change “${item.name}”. ${result.error}`, tone: "error" });
+        } else if (result.addedToList === false) {
+          setOnList(wasOnList);
+          setToast({ message: `“${item.name}” is finished, but couldn't go on the shopping list. Tap + to add it.`, tone: "error" });
+        } else if (result.addedToList) {
+          setToast({ message: `“${item.name}” is finished and on the shopping list.`, tone: "info" });
+        }
+      } catch {
+        setOnList(wasOnList);
+        setToast({ message: `Couldn't change “${item.name}”. We couldn't reach the server.`, tone: "error" });
+      }
+    });
   }
 
   function deleteItem(item: InventoryItem) {
@@ -214,7 +242,7 @@ export function InventoryList({ items }: { items: InventoryItem[] }) {
             onDragEnd={onDragEnd}
           >
             <table className="w-full min-w-[340px] border-collapse bg-white text-left">
-              <caption className="sr-only">Everything at home. Drag the grip handle to move an item.</caption>
+              <caption className="sr-only">Everything at home. Drag the grip handle to move an item. On a phone, swipe an item left to mark it finished.</caption>
               <thead>
                 <tr className="border-b border-stone-200 text-xs font-semibold uppercase tracking-wide text-stone-500">
                   <th scope="col" className="sticky left-0 z-10 bg-white py-2 pl-12 pr-2 font-semibold">
@@ -300,12 +328,15 @@ function InventoryRow({
   const finished = item.status === "finished";
   // While dragged, the row floats above the others (with a shadow).
   const cell = isDragging ? "bg-emerald-50" : "bg-white";
+  // Swipe left to finish (not while it's being moved, or already finished).
+  const swipe = useSwipeLeft({ enabled: !finished && !isDragging, onCommit: () => onChange("finished") });
 
   return (
     <tr
       ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`border-b border-stone-100 last:border-b-0 ${isDragging ? "relative z-20 shadow-lg" : ""}`}
+      {...swipe.rowProps}
+      style={swipe.style ?? { transform: CSS.Translate.toString(transform), transition }}
+      className={`touch-pan-y border-b border-stone-100 last:border-b-0 motion-reduce:transition-none ${isDragging ? "relative z-20 shadow-lg" : ""}`}
     >
       {/* Item: pinned on the left when the table scrolls sideways, with the
           drag handle in front of the name. */}
@@ -313,6 +344,7 @@ function InventoryRow({
         <div className="flex items-center gap-1">
           <button
             type="button"
+            data-no-swipe
             ref={setActivatorNodeRef}
             {...attributes}
             {...listeners}
@@ -380,7 +412,25 @@ function InventoryRow({
       </td>
 
       {/* Shopping list, then delete. */}
-      <td className={`py-2 pl-1 pr-2 align-middle ${cell}`}>
+      <td className={`relative py-2 pl-1 pr-2 align-middle ${cell}`}>
+        {/* Behind the row as it slides left: just right of it, as wide as
+            the pull (so it never makes the table wider). Darker once letting
+            go will finish the item. */}
+        {swipe.offset < 0 && (
+          <span
+            aria-hidden
+            style={{
+              width: -swipe.offset,
+              transition: swipe.phase === "dragging" ? "background-color 150ms" : `width ${SLIDE_MS}ms ease-out, background-color 150ms`,
+            }}
+            className={`pointer-events-none absolute inset-y-0 left-full flex items-center gap-2 overflow-hidden whitespace-nowrap pl-5 text-base font-semibold text-white ${
+              swipe.armed || swipe.phase === "leaving" ? "bg-orange-600" : "bg-orange-400"
+            }`}
+          >
+            <Ban aria-hidden className={`size-5 shrink-0 transition-transform duration-150 ${swipe.armed ? "scale-125" : ""}`} strokeWidth={2.5} />
+            Finished
+          </span>
+        )}
         <div className="flex items-center justify-end gap-1">
           {item.status !== "available" &&
             (onList ? (

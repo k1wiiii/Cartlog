@@ -26,3 +26,23 @@ test("sums ignore rows that aren't valid yet", () => {
   assert.equal(sumCents([690, null, 890]), 1580);
   assert.equal(sumCents([]), 0);
 });
+
+import { fieldsInScreenOrder, itemsTotalCents } from "./calc";
+
+test("the ghost total is exact: 0.10 + 0.20 is 30 cents", () => {
+  assert.equal(itemsTotalCents([{ quantity: "1", price: "0.10" }, { quantity: "", price: "0.20" }]), 30);
+  assert.equal(itemsTotalCents([{ quantity: "3", price: "0.10" }]), 30);
+  assert.equal(itemsTotalCents([{ quantity: "0.456", price: "12.90" }, { quantity: "2", price: "3.45", discount: "1.00" }]), 588 + 590);
+});
+
+test("discounts never take a line below zero; unpriced lines are skipped; nothing priced is null", () => {
+  assert.equal(itemsTotalCents([{ quantity: "1", price: "2.00", discount: "5.00" }, { quantity: "1", price: "" }]), 0);
+  assert.equal(itemsTotalCents([{ quantity: "1", price: "" }]), null);
+  assert.equal(itemsTotalCents([]), null);
+});
+
+test("fields are listed in the order they appear on screen", () => {
+  assert.deepEqual(fieldsInScreenOrder(["r0", "r3"]).slice(0, 9), [
+    "store", "date", "total", "items", "r0.name", "r0.quantity", "r0.price", "r0.discount", "r3.name",
+  ]);
+});

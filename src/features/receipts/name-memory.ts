@@ -23,12 +23,19 @@ export function receiptTextKey(printed: string | null | undefined): string | nul
   return key.length >= 2 && /\p{L}/u.test(key) ? key : null;
 }
 
+// True when two texts have the same letters and digits, ignoring case,
+// spaces and punctuation: "PSR FSH EGGS (M) 30S" and "Psr fsh eggs M 30s".
+export function sameLetters(a: string, b: string): boolean {
+  const core = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  return core(a) === core(b);
+}
+
 // A name is only worth remembering if it says something the printed text
-// doesn't: "PASAR EGGS 10S" -> "Eggs" is learned, "Pasar Eggs 10s" isn't.
-// Same rule as remember_item_names() in the database.
+// doesn't: "PASAR EGGS 10S" -> "Eggs" is learned; "Pasar Eggs 10s" or
+// "PASAR EGGS (10S)" isn't (same letters). Same rule as
+// remember_item_names() in the database.
 export function isLearnedName(key: string, name: string): boolean {
-  const tidy = name.trim().replace(/\s+/g, " ").toLowerCase();
-  return tidy !== "" && tidy !== key.toLowerCase();
+  return name.trim() !== "" && !sameLetters(key, name);
 }
 
 // One entry of the household dictionary: printed text (as keyed above) and
@@ -53,7 +60,7 @@ export function dictionaryPrompt(entries: DictionaryEntry[]): string {
   for (const e of entries.slice(0, DICTIONARY_PROMPT_ENTRIES)) {
     const original = clean(e.originalText, 200);
     const preferred = clean(e.preferredName, 120);
-    if (!original || !preferred) continue;
+    if (!original || !preferred || !isLearnedName(original, preferred)) continue; // raw text isn't a preference
     const line = JSON.stringify({ original_text: original, preferred_name: preferred });
     if (size + line.length > DICTIONARY_PROMPT_CHARS) break;
     lines.push(line);

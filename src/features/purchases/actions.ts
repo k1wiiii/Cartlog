@@ -145,7 +145,7 @@ export async function savePurchase(data: unknown): Promise<SavePurchaseResult> {
 }
 
 export type DeleteResult =
-  | { ok: true; purchaseDeleted: boolean; totalCents: number | null }
+  | { ok: true; purchaseDeleted: boolean; totalCents: number | null; inventoryRemoved?: number }
   | { ok: false; error: string };
 
 /**
@@ -190,8 +190,10 @@ export async function deletePurchaseLineItem(input: unknown): Promise<DeleteResu
 /**
  * Deletes a whole purchase (e.g. saved twice by mistake): a SOFT delete. The
  * purchase, its items and its receipt photo stay in the database with
- * deleted_at set; the ledger and the spending report skip it. Same rules as
- * above: id only, household from the session.
+ * deleted_at set; the ledger and the spending report skip it. With
+ * alsoDeleteInventory, the inventory items this purchase added are
+ * soft-deleted too, in the same transaction. Same rules as above: ids only,
+ * household from the session.
  */
 export async function deletePurchase(input: unknown): Promise<DeleteResult> {
   const parsed = deletePurchaseSchema.safeParse(input);
@@ -202,15 +204,18 @@ export async function deletePurchase(input: unknown): Promise<DeleteResult> {
   const { data, error } = await supabase.rpc("delete_purchase", {
     p_household_id: household.id,
     p_purchase_id: parsed.data.purchaseId,
+    // Only sent when asked for, so a plain delete works the same as before.
+    ...(parsed.data.alsoDeleteInventory ? { p_also_inventory: true } : {}),
   });
   if (error) {
     logSupabaseError("[purchases] delete purchase failed", error);
     if (error.message.includes("not_found")) refresh(); // show the current state
     return { ok: false, error: deleteErrorMessage(error.message) };
   }
-  if (!data) return { ok: false, error: deleteErrorMessage(undefined) };
-  refresh();
-  return { ok: true, purchaseDeleted: true, totalCents: null };
+  const row = (Array.isArray(data) ? data[0] : data) as { inventory_removed?: number } | null;
+  if (!row) return { ok: false, error: deleteErrorMessage(undefined) };
+  refresh(); // the ledger, the report, and the inventory if items went too
+  return { ok: true, purchaseDeleted: true, totalCents: null, inventoryRemoved: row.inventory_removed ?? 0 };
 }
 
 // Items for the inventory: the names as saved, with their quantities (the

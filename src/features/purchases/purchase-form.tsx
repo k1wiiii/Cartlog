@@ -5,7 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { Alert, Button, Field } from "@/components/ui";
 import { centsToInput, formatCents, parseMoneyToCents } from "@/lib/money";
 import { randomId } from "@/lib/random-id";
-import { lineTotalCents, sumCents } from "./calc";
+import { fieldsInScreenOrder, itemsTotalCents, lineTotalCents, sumCents } from "./calc";
 import { savePurchase, type DuplicatePurchase } from "./actions";
 import { saveReceiptPurchase } from "@/features/receipts/actions";
 import { formatDate } from "@/lib/format";
@@ -35,6 +35,21 @@ const fieldId = (key: string) => {
   const m = key.match(/^(r\d+)\.(\w+)$/);
   return m ? `item-${m[1]}-${m[2]}` : `field-${key}`;
 };
+
+const SAVE_BUTTON_ID = "purchase-save";
+
+// Brings the first field with an error (in screen order) into view and puts
+// the cursor in it. "items" (no rows filled in) goes to the Items heading.
+function scrollToFirstError(errors: Errors, rowKeys: string[]) {
+  const first = fieldsInScreenOrder(rowKeys).find((key) => errors[key]);
+  if (!first) return;
+  // After React has drawn the error messages, so the layout is final.
+  requestAnimationFrame(() => {
+    const el = document.getElementById(first === "items" ? "items-heading" : fieldId(first));
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (el instanceof HTMLInputElement) el.focus({ preventScroll: true });
+  });
+}
 
 export function PurchaseForm({
   today,
@@ -123,6 +138,28 @@ export function PurchaseForm({
   const hasPricedItems = lineTotals.some((c) => c !== null);
   const totalCents = total.trim() === "" ? null : parseMoneyToCents(total);
   const difference = totalCents !== null && hasPricedItems ? totalCents - itemsTotal : 0;
+  // The items' sum, shown greyed in the empty Total box (exact integer cents).
+  const ghostCents = itemsTotalCents(rows);
+  const ghost = ghostCents === null ? null : centsToInput(ghostCents);
+  const showGhost = ghost !== null && total.trim() === "";
+
+  function takeGhostTotal() {
+    if (ghost === null) return;
+    setTotal(ghost);
+    markChecked("total");
+  }
+
+  // Tab in an empty Total (or one already equal to the items' sum) takes the
+  // sum and jumps to Save. Shift+Tab and other keys behave as usual.
+  function handleTotalKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Tab" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || ghostCents === null) return;
+    if (total.trim() !== "" && totalCents !== ghostCents) return;
+    const save = document.getElementById(SAVE_BUTTON_ID);
+    if (!(save instanceof HTMLButtonElement) || save.disabled) return; // let Tab move on normally
+    e.preventDefault();
+    takeGhostTotal();
+    save.focus();
+  }
 
   // Row editing ---------------------------------------------------------------
   function updateRow(key: string, patch: Partial<Row>) {
@@ -173,6 +210,7 @@ export function PurchaseForm({
     setFlagsBlocked(false);
     if (Object.keys(local).length > 0) {
       setFormError("Please check the highlighted fields.");
+      scrollToFirstError(local, rows.map((r) => r.key));
       return;
     }
     if (openFlags.length > 0) {
@@ -228,6 +266,7 @@ export function PurchaseForm({
         }
         setErrors(mapped);
         setFormError(result.error);
+        scrollToFirstError(mapped, rows.map((r) => r.key));
       } catch {
         setFormError("We couldn't reach the server. Check your connection and tap Save again.");
       } finally {
@@ -336,11 +375,29 @@ export function PurchaseForm({
             }}
             warning={flagFor("total")?.message}
             onConfirm={flags.total?.required ? () => markChecked("total") : undefined}
+            onKeyDown={handleTotalKeyDown}
             inputMode="decimal"
             autoComplete="off"
-            placeholder="0.00"
-            hint="The total printed on the receipt"
+            placeholder={showGhost ? ghost : "0.00"}
+            inputClassName={showGhost ? "pr-20 placeholder:text-gray-400" : ""}
+            hint={
+              showGhost
+                ? `Greyed: the items add up to ${ghost}. Press Tab or tap Use to take it.`
+                : "The total printed on the receipt"
+            }
             error={errors.total}
+            after={
+              showGhost ? (
+                <button
+                  type="button"
+                  onClick={takeGhostTotal}
+                  aria-label={`Use ${money(ghostCents ?? 0)} as the total`}
+                  className="absolute inset-y-0 right-1 my-auto h-10 rounded-lg px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                >
+                  Use
+                </button>
+              ) : null
+            }
           />
         </div>
       </section>
@@ -523,7 +580,7 @@ export function PurchaseForm({
           </div>
         ) : null}
 
-        <Button type="submit" disabled={isPending || duplicate !== null} aria-busy={isPending} className="w-full">
+        <Button id={SAVE_BUTTON_ID} type="submit" disabled={isPending || duplicate !== null} aria-busy={isPending} className="w-full">
           {isPending ? (
             <span className="inline-flex items-center gap-2">
               <span aria-hidden className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />

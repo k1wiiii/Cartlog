@@ -95,3 +95,7 @@ test("each entry has an id and an updated_at, and an index for the most recent",
   const idx = await rows(db, "select 1 from pg_indexes where indexname = 'household_dictionary_recent_idx'");
   assert.equal(idx.length, 1);
 });
+
+test("a name that differs only in punctuation isn't learned either", async () => {
+  assert.equal(await remember(ALICE, H, [{ receipt_text: "PSR FSH EGGS M 30S", item_name: "PSR FSH EGGS (M) 30S" }]), 0);
+});

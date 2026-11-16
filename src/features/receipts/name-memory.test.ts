@@ -34,6 +34,7 @@ test("only names that differ from the printed text are learned", () => {
   assert.equal(isLearnedName("PASAR EGGS 10S", "Eggs"), true);
   assert.equal(isLearnedName("PASAR EGGS 10S", " Pasar  eggs 10s "), false);
   assert.equal(isLearnedName("PASAR EGGS 10S", "   "), false);
+  assert.equal(isLearnedName("PSR FSH EGGS M 30S", "PSR FSH EGGS (M) 30S"), false); // punctuation only
 });
 
 test("the dictionary goes into the prompt as quoted data, most recent first", () => {
@@ -59,4 +60,12 @@ test("names can't break out of their line, and the size is capped", () => {
   const big = dictionaryPrompt(many);
   assert.ok(big.length < 9000);
   assert.ok(big.split("\n").filter((l) => l.startsWith("{")).length <= 100);
+});
+
+test("raw-copy entries are left out of the AI's instructions", () => {
+  const prompt = dictionaryPrompt([
+    { originalText: "A BUTTER UNSALTD227G", preferredName: "A BUTTER UNSALTD227G" },
+    { originalText: "PSR FSH EGGS M 30S", preferredName: "PSR FSH EGGS (M) 30S" },
+  ]);
+  assert.equal(prompt, "");
 });

@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+48. **2026-11-16 · Scanned items showed raw receipt text ("A BUTTER UNSALTD227G") instead of clean names.** Earlier untidied scans had saved raw text as the household's "preferred" name, which then beat the AI's name on every scan (and was fed to the AI as a MUST-use name); a failed tidy-up also kept raw names silently.
+   **Fix:** `20261205000000` deletes raw-copy entries and refuses new ones (letters/digits compare); grocery-expert naming prompt in both readers; tidy reply pairs `original_text` with `normalized_name`, checked per line; both names required per item, and any name still raw is flagged for checking.
+
 47. **2026-11-16 · Deleting purchases ("permission denied for table purchases", 42501) and adding stock (ON CONFLICT error) failed on the live database.** Only the ALTER TABLE/grant part of `20261202000000` had been run, so the old functions (hard DELETE, upsert on the dropped index) were still in place.
    **Fix:** Run `20261202000000` in full, then `20261203000000` again; regression test `soft-delete-partial-repair`. Write actions now log the full Supabase error (code, details, hint) on the server.
 

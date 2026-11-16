@@ -18,6 +18,9 @@ export type LedgerPurchase = {
   totalCents: number; // integer cents
   createdAt: string; // ISO timestamp: when it was saved
   items: LedgerItem[];
+  // Inventory items this purchase added that are still there and haven't
+  // been bought again since: what "also remove from my inventory" removes.
+  addedItems?: string[];
 };
 
 // Most purchases shown at once; the range picker narrows it down.
@@ -61,7 +64,9 @@ export async function getPurchases(householdId: string, from: string, to: string
       sort_order: number;
     }>;
   };
-  return ((data ?? []) as unknown as Row[]).map((p) => ({
+  const list = (data ?? []) as unknown as Row[];
+  const added = await getAddedItems(householdId, list.map((p) => p.id));
+  return list.map((p) => ({
     id: p.id,
     date: p.purchase_date,
     store: p.store_name,
@@ -76,7 +81,36 @@ export async function getPurchases(householdId: string, from: string, to: string
         quantity: String(i.quantity),
         paidCents: Number(i.line_total_cents) - Number(i.discount_cents),
       })),
+    addedItems: added.get(p.id) ?? [],
   }));
+}
+
+// purchase id -> names of the inventory items it added (see above). One
+// query for the whole page. Never throws: if it fails, the delete dialog
+// just has nothing to offer removing.
+async function getAddedItems(householdId: string, purchaseIds: string[]): Promise<Map<string, string[]>> {
+  const byPurchase = new Map<string, string[]>();
+  if (purchaseIds.length === 0) return byPurchase;
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("inventory_items")
+      .select("name, source_purchase_id")
+      .eq("household_id", householdId)
+      .is("deleted_at", null)
+      .in("source_purchase_id", purchaseIds)
+      .order("name");
+    if (error) {
+      console.error("[purchases] loading the items purchases added failed:", error.code);
+      return byPurchase;
+    }
+    for (const row of (data ?? []) as Array<{ name: string; source_purchase_id: string }>) {
+      byPurchase.set(row.source_purchase_id, [...(byPurchase.get(row.source_purchase_id) ?? []), row.name]);
+    }
+  } catch (e) {
+    console.error("[purchases] loading the items purchases added failed:", e instanceof Error ? e.message : e);
+  }
+  return byPurchase;
 }
 
 // How many recent purchases the store suggestions are drawn from. Only the

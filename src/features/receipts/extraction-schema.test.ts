@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { inferQuantity, parseExtraction, type ExtractedItem } from "./extraction-schema";
+import { inferQuantity, itemNamesSchema, parseExtraction, type ExtractedItem } from "./extraction-schema";
 
 const reply = (obj: unknown, fenced = false) => (fenced ? "```json\n" + JSON.stringify(obj) + "\n```" : JSON.stringify(obj));
 
@@ -106,4 +106,25 @@ test("quantities are worked out from the amounts only when they divide exactly",
   // Discount lines are never touched.
   const d = { ...base, kind: "discount" as const, unitPriceCents: 100, lineTotalCents: 300 };
   assert.deepEqual(inferQuantity(d), d);
+});
+
+test("each item needs both names; a missing or raw-copy name is flagged, never silently kept", () => {
+  const r = parseExtraction(
+    reply({
+      store_name: "FairPrice",
+      purchase_date: "2026-11-14",
+      total: 12,
+      items: [
+        { original_text: "ORG CHRRY TOM 250G", normalized_name: "Cherry Tomatoes", line_total: 4, kind: "item" },
+        { original_text: "PASAR EGGS 10S", normalized_name: null, line_total: 3, discount: 1, kind: "item" },
+        { original_text: "A BUTTER UNSALTD227G", normalized_name: "A Butter Unsaltd227g", line_total: 5, kind: "item" },
+        { normalized_name: "Bread", line_total: 1, kind: "item" },
+      ],
+    }),
+  );
+  assert.ok(r);
+  assert.deepEqual(r.items.map((i) => i.name), ["Cherry Tomatoes", "PASAR EGGS 10S", "Item discount", "A Butter Unsaltd227g", "Bread"]);
+  // Index 2 is the eggs' discount line, so the butter is item 3 and the bread item 4.
+  assert.deepEqual(r.uncertain, ["items.1.name", "items.3.name", "items.4.name"]);
+  assert.equal(itemNamesSchema.safeParse({ original_text: "X", normalized_name: "" }).success, false);
 });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseMoneyToCents } from "../../lib/money";
+import { sameLetters } from "./name-memory";
 
 // What we accept back from the AI. AI output is untrusted input: every field
 // is checked, and anything unreadable becomes null (shown as "please check"
@@ -73,6 +74,16 @@ export const extractionSchema = z.object({
     .catch([]),
 });
 
+// The two names every item must have: the text exactly as printed, and a
+// clean, generic name ("ORG CHRRY TOM 250G" -> "Cherry Tomatoes"). Checked
+// per item: an item that breaks this keeps its amounts (so the receipt still
+// adds up) but its name is flagged for the person to check, never silently
+// saved as the printed text.
+export const itemNamesSchema = z.object({
+  original_text: z.string().trim().min(1).max(200),
+  normalized_name: z.string().trim().min(1).max(200),
+});
+
 export type ExtractedItem = {
   rawText: string | null;
   name: string | null;
@@ -112,29 +123,40 @@ export function parseExtraction(reply: string): Extraction | null {
   if (!parsed.success) return null;
   const r = parsed.data;
 
-  const items: ExtractedItem[] = r.items.flatMap((i) => {
+  const items: ExtractedItem[] = [];
+  const uncertain: string[] = [];
+  for (const i of r.items) {
     const rawText = i.original_text ?? i.raw_text;
-    const item: ExtractedItem = {
+    const normalized = i.normalized_name ?? i.name;
+    if (i.kind === "item") {
+      const names = itemNamesSchema.safeParse({ original_text: rawText, normalized_name: normalized });
+      // Missing either name, or the "clean" name is just the printed text:
+      // show what we have, flagged for checking.
+      if (!names.success || sameLetters(names.data.normalized_name, names.data.original_text)) {
+        uncertain.push(`items.${items.length}.name`);
+      }
+    }
+    items.push({
       rawText,
-      name: i.normalized_name ?? i.name ?? rawText,
+      name: normalized ?? rawText,
       quantity: i.quantity,
       unitPriceCents: i.unit_price,
       lineTotalCents: i.line_total,
       kind: i.kind,
-    };
+    });
     // An item's own discount becomes a "discount" line right after it, which
     // prefill.ts takes off that item's line (Paid = line total - discount).
-    if (i.kind !== "item" || !i.discount) return [item];
-    const discount: ExtractedItem = {
-      rawText: null,
-      name: "Item discount",
-      quantity: null,
-      unitPriceCents: null,
-      lineTotalCents: i.discount,
-      kind: "discount",
-    };
-    return [item, discount];
-  });
+    if (i.kind === "item" && i.discount) {
+      items.push({
+        rawText: null,
+        name: "Item discount",
+        quantity: null,
+        unitPriceCents: null,
+        lineTotalCents: i.discount,
+        kind: "discount",
+      });
+    }
+  }
 
   return finishExtraction({
     storeName: r.store_name,
@@ -143,7 +165,7 @@ export function parseExtraction(reply: string): Extraction | null {
     totalCents: r.total,
     receiptDiscountCents: r.receipt_discount,
     items,
-    uncertain: [],
+    uncertain,
   });
 }
 

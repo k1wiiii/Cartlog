@@ -132,4 +132,10 @@ export type ValidPurchase = z.output<ReturnType<typeof createPurchaseSchema>>;
 // comes from the session) and no amounts (the database recalculates the
 // total itself, in integer cents). Unknown keys are rejected.
 export const deleteLineItemSchema = z.strictObject({ lineItemId: z.uuid() });
-export const deletePurchaseSchema = z.strictObject({ purchaseId: z.uuid() });
+export const deletePurchaseSchema = z.strictObject({
+  purchaseId: z.uuid(),
+  // Also soft-delete the inventory items this purchase added (and nothing
+  // bought again since). The database decides which ones, within the
+  // household from the session.
+  alsoDeleteInventory: z.boolean().optional(),
+});

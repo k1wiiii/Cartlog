@@ -7,7 +7,7 @@ import { requireHousehold } from "@/features/auth/session";
 import { checkReceiptImage } from "./validate-image";
 import { extractReceipt } from "./extract-receipt";
 import type { Extraction } from "./extraction-schema";
-import { receiptTextKey } from "./name-memory";
+import { isLearnedName, receiptTextKey } from "./name-memory";
 import { loadDictionary } from "./dictionary";
 import { savePurchase, type SavePurchaseResult } from "@/features/purchases/actions";
 import { logSupabaseError } from "@/lib/supabase/log-error";
@@ -160,7 +160,13 @@ async function lookUpItemNames(
     return {}; // scanning still works, just without remembered names
   }
 
-  const byKey = new Map(data.map((r) => [r.original_receipt_text as string, r.preferred_name as string]));
+  // An entry whose "preferred" name is just the printed text teaches nothing
+  // and would replace the AI's clean name with the raw one, so it's skipped.
+  const byKey = new Map(
+    data
+      .filter((r) => isLearnedName(r.original_receipt_text as string, r.preferred_name as string))
+      .map((r) => [r.original_receipt_text as string, r.preferred_name as string]),
+  );
   const known: Record<number, string> = {};
   keys.forEach((key, index) => {
     const name = key ? byKey.get(key) : undefined;

@@ -7,7 +7,8 @@ import { requireHousehold } from "@/features/auth/session";
 import { deleteInventoryItemSchema, reorderInventorySchema, updateItemStatusSchema, type InventoryStatus } from "./schema";
 
 export type UpdateItemStatusResult =
-  | { ok: true; itemId: string; status: InventoryStatus }
+  // addedToList: only for "finished": whether it's now on the shopping list.
+  | { ok: true; itemId: string; status: InventoryStatus; addedToList?: boolean }
   | { ok: false; error: string };
 
 /**
@@ -54,8 +55,22 @@ export async function updateItemStatus(itemId: unknown, newStatus: unknown): Pro
     return { ok: false, error: "This item wasn't found. It may have been removed. Reload and try again." };
   }
 
-  refresh(); // show the new status in lists
-  return { ok: true, itemId: data.id, status: data.status as InventoryStatus };
+  // 4. Finished: put it on the shopping list too (same household, by id; the
+  // database copies the name and skips it if it's already on the list). The
+  // status is saved either way: if this part fails, the reply says so and
+  // the person can still tap "Add to the shopping list".
+  let addedToList: boolean | undefined;
+  if (data.status === "finished") {
+    const { error: listError } = await supabase.rpc("add_inventory_item_to_list", {
+      p_household_id: household.id,
+      p_inventory_item_id: data.id,
+    });
+    if (listError) logSupabaseError("[inventory] auto-adding a finished item to the shopping list failed", listError);
+    addedToList = !listError;
+  }
+
+  refresh(); // show the new status in lists (and the shopping list)
+  return { ok: true, itemId: data.id, status: data.status as InventoryStatus, addedToList };
 }
 
 export type InventoryActionResult = { ok: true } | { ok: false; error: string };
