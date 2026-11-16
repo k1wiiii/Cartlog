@@ -25,7 +25,8 @@ export async function createHousehold(_prev: SetupState, formData: FormData): Pr
   const { error } = await supabase.rpc("create_household", { p_name: name });
 
   if (error) {
-    if (error.message.includes("already_in_household")) redirect("/"); // one household per person
+    if (error.message.includes("already_in_household")) redirect("/"); // older database: one household per person
+    if (error.message.includes("too_many_households")) return { error: "You're in 10 households, the most allowed.", name };
     return { error: "We couldn't create your household. Please try again.", name };
   }
 

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Alert, Card } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime } from "@/lib/format";
-import { getCurrentUser, getMyHousehold } from "@/features/auth/session";
+import { getCurrentUser } from "@/features/auth/session";
 import { JoinForm } from "@/features/invitations/join-form";
 import { isInviteToken } from "@/features/invitations/tokens";
 
@@ -15,7 +15,7 @@ type Invitation = {
   household_name: string;
   invited_by: string | null;
   expires_at: string;
-  status: "valid" | "expired" | "used" | "revoked" | "already_member" | "in_other_household";
+  status: "valid" | "expired" | "used" | "revoked" | "already_member";
 };
 
 export default function JoinPage({ params }: PageProps<"/join/[token]">) {
@@ -47,16 +47,12 @@ async function JoinContent({ params }: { params: Promise<{ token: string }> }) {
 
   if (invite.status === "already_member") redirect("/");
 
-  const problems: Record<Exclude<Invitation["status"], "valid" | "already_member" | "in_other_household">, string> = {
+  const problems: Record<Exclude<Invitation["status"], "valid" | "already_member">, string> = {
     expired: "This invite link has expired. Ask your household admin for a new one.",
     used: "This invite link has already been used. Ask your household admin for a new one.",
     revoked: "This invite link was cancelled. Ask your household admin for a new one.",
   };
-  if (invite.status !== "valid" && invite.status !== "in_other_household") {
-    return <Problem message={problems[invite.status]} />;
-  }
-
-  const current = await getMyHousehold();
+  if (invite.status !== "valid") return <Problem message={problems[invite.status]} />;
 
   return (
     <>
@@ -71,13 +67,8 @@ async function JoinContent({ params }: { params: Promise<{ token: string }> }) {
         </p>
       </div>
       <Card>
-        {current ? (
-          <Alert tone="error">
-            You&apos;re already in &ldquo;{current.name}&rdquo;. For now each person can belong to one household.
-          </Alert>
-        ) : (
-          <JoinForm token={token} householdName={invite.household_name} />
-        )}
+        {/* People can belong to several households; joining keeps the others. */}
+        <JoinForm token={token} householdName={invite.household_name} />
         <p className="mt-4 text-center text-sm text-stone-500">
           Signed in as {user.email} · link expires {formatDateTime(invite.expires_at)}
         </p>

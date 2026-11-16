@@ -1,5 +1,6 @@
 "use server";
 
+import { forgetHousehold } from "@/features/household/active-cookie";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/features/auth/redirects";
@@ -98,5 +99,6 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  await forgetHousehold(); // the next person on this device starts at their own first household
   redirect("/login");
 }

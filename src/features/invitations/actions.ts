@@ -4,7 +4,8 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSiteUrl } from "@/lib/site-url";
-import { getMyHousehold, requireHousehold, requireUser } from "@/features/auth/session";
+import { requireHousehold, requireUser } from "@/features/auth/session";
+import { rememberHousehold } from "@/features/household/active-cookie";
 import { inviteErrorMessage, isInviteToken } from "./tokens";
 
 export type CreateInviteState = { error?: string; link?: string; expiresAt?: string };
@@ -52,7 +53,7 @@ export async function revokeInvite(formData: FormData) {
 
 export type AcceptInviteState = { error?: string };
 
-// Signed-in user accepts an invite. The database validates the token
+// Signed-in user accepts an invite (they may already be in other households). The database validates the token
 // (exists, not expired, not used, not revoked) and adds the membership in
 // one transaction.
 export async function acceptInvite(_prev: AcceptInviteState, formData: FormData): Promise<AcceptInviteState> {
@@ -61,22 +62,10 @@ export async function acceptInvite(_prev: AcceptInviteState, formData: FormData)
   if (!isInviteToken(token)) return { error: inviteErrorMessage("invite_invalid") };
 
   const supabase = await createClient();
-
-  // MVP rule: one household per person. Allow it if they are already in the
-  // invited household (pressing Join twice is harmless).
-  const current = await getMyHousehold();
-  if (current) {
-    const { data } = await supabase.rpc("get_invitation", { p_token: token });
-    const status = (Array.isArray(data) ? data[0] : data)?.status;
-    if (status !== "already_member") {
-      return {
-        error: `You're already in "${current.name}". For now each person can belong to one household.`,
-      };
-    }
-  }
-
-  const { error } = await supabase.rpc("accept_invitation", { p_token: token });
+  const { data: householdId, error } = await supabase.rpc("accept_invitation", { p_token: token });
   if (error) return { error: inviteErrorMessage(error.message) };
 
+  // Show the household they just joined (they may already be in others).
+  if (typeof householdId === "string") await rememberHousehold(householdId);
   redirect("/");
 }

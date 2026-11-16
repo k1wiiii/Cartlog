@@ -1,10 +1,10 @@
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { HouseholdMenu } from "@/components/household-menu";
 import { MainNav } from "@/components/main-nav";
 import { HouseholdMenuSkeleton, TitleSkeleton } from "@/components/skeletons";
-import { requireHousehold } from "@/features/auth/session";
+import { getMyHouseholds, requireHousehold } from "@/features/auth/session";
 import { signOut } from "@/features/auth/actions";
 
 // Every page inside the (app) group requires a verified session AND a
@@ -41,13 +41,24 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
 // Nothing private is rendered until the session and household are verified.
 async function AuthGate({ children }: { children: React.ReactNode }) {
-  await requireHousehold(); // redirects if needed
-  return <>{children}</>;
+  const { household } = await requireHousehold(); // redirects if needed
+  // Keyed by household: switching households starts every page fresh, so
+  // nothing typed or shown for one household carries over to another.
+  return <Fragment key={household.id}>{children}</Fragment>;
 }
 
 async function HouseholdMenuForSession() {
   const { household } = await requireHousehold(); // cached: one check per request
-  return <HouseholdMenu householdName={household.name} role={household.role} signOut={signOut} />;
+  const households = await getMyHouseholds(); // cached too: the same query
+  return (
+    <HouseholdMenu
+      householdName={household.name}
+      role={household.role}
+      activeId={household.id}
+      households={households.map(({ id, name }) => ({ id, name }))}
+      signOut={signOut}
+    />
+  );
 }
 
 function PageLoading() {

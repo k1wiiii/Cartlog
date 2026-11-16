@@ -124,12 +124,15 @@ test("an invite for one household never grants access to another", async () => {
   assert.equal(await isMember(OTHER, H), false);
 });
 
-test("one household per person: members of a household can't join or create another", async () => {
+test("someone already in a household can join another (and keeps the first)", async () => {
+  const both = "00000000-0000-0000-0000-0000000000f4";
+  await signUp(db, both, "both@x.test");
+  await db.query("insert into public.household_members (household_id, user_id) values ($1, $2)", [H, both]);
   const inv = await createInvite(OTHER, HO);
-  assert.match(await accept(MEMBER, inv.token), /already_in_household/);
-  assert.equal(await isMember(MEMBER, HO), false);
-  assert.equal((await preview(MEMBER, inv.token)).status, "in_other_household");
-  assert.match(await as(db, MEMBER, () => errorOf(db, "select public.create_household('Second home')")), /already_in_household/);
+  assert.equal((await preview(both, inv.token)).status, "valid");
+  assert.equal(await accept(both, inv.token), null);
+  assert.ok(await isMember(both, H));
+  assert.ok(await isMember(both, HO));
 });
 
 test("an invite stops working once its creator is no longer an admin", async () => {
