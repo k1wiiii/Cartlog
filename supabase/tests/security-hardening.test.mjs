@@ -87,7 +87,7 @@ test("a receipt save stores the purchase, names and inventory together", async (
     inventory: [{ name: "Fresh milk" }],
   });
   assert.equal(r.ok, true, r.error);
-  assert.equal((await rows(db, "select item_name from public.item_name_memory where household_id=$1 and receipt_text='MAGNOLIA FR MLK'", [H]))[0].item_name, "Fresh milk");
+  assert.equal((await rows(db, "select preferred_name from public.household_dictionary where household_id=$1 and original_receipt_text='MAGNOLIA FR MLK'", [H]))[0].preferred_name, "Fresh milk");
   assert.equal((await rows(db, "select status from public.inventory_items where household_id=$1 and name='Fresh milk'", [H]))[0].status, "available");
 });
 
@@ -104,6 +104,23 @@ test("if the names or inventory part fails, the purchase isn't saved either", as
   assert.equal(r.ok, false);
   assert.equal((await rows(db, "select count(*)::int as c from public.purchases where household_id=$1", [H]))[0].c, before);
   assert.equal((await rows(db, "select 1 from public.purchases where image_url=$1", [image])).length, 0);
+});
+
+test("if only the dictionary part fails, the purchase and inventory are still saved", async () => {
+  const image = photo();
+  await upload(ALICE, image);
+  const r = await saveReceipt(ALICE, {
+    image,
+    total: 420,
+    items: [line("Oat milk", 420)],
+    // Over the 200-name limit: the dictionary step fails (invalid_names).
+    names: Array.from({ length: 201 }, (_, i) => ({ receipt_text: `OAT MLK ${i}`, item_name: "Oat milk" })),
+    inventory: [{ name: "Oat milk" }],
+  });
+  assert.equal(r.ok, true, r.error);
+  assert.equal((await rows(db, "select 1 from public.purchases where image_url=$1", [image])).length, 1);
+  assert.equal((await rows(db, "select 1 from public.inventory_items where household_id=$1 and name='Oat milk'", [H])).length, 1);
+  assert.equal((await rows(db, "select 1 from public.household_dictionary where original_receipt_text like 'OAT MLK%'")).length, 0);
 });
 
 test("a retried receipt save returns the first purchase and changes nothing", async () => {

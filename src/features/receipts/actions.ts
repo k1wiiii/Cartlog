@@ -8,6 +8,7 @@ import { checkReceiptImage } from "./validate-image";
 import { extractReceipt } from "./extract-receipt";
 import type { Extraction } from "./extraction-schema";
 import { receiptTextKey } from "./name-memory";
+import { loadDictionary } from "./dictionary";
 import { savePurchase, type SavePurchaseResult } from "@/features/purchases/actions";
 import { logSupabaseError } from "@/lib/supabase/log-error";
 
@@ -50,6 +51,10 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
   //    paying for a reading, so a loop of requests can't use up the reader's
   //    quota or fill the storage.
   const supabase = await createClient();
+  // The recall loop: start reading the household dictionary now, so it's
+  // ready by the time the AI is called (it runs while the photo uploads).
+  // Never rejects; an empty list if anything goes wrong.
+  const dictionary = loadDictionary(supabase, household.id);
   const { error: limitError } = await supabase.rpc("claim_receipt_scan", { p_household_id: household.id });
   if (limitError) {
     const limited = limitError.message.includes("scan_limit_reached");
@@ -87,12 +92,12 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
   }
 
   // 4. Read it.
-  const result = await extractReceipt(check.bytes, check.type.mime);
+  const result = await extractReceipt(check.bytes, check.type.mime, { dictionary: await dictionary });
   if (!result.ok) {
     return { ok: false, stage: "extraction", error: result.message, receiptPath: path, canEnterManually: true };
   }
 
-  // 5. Names the household chose before for the same printed text.
+  // 5. Exact matches in the dictionary still win over the AI's names.
   const knownNames = await lookUpItemNames(supabase, household.id, result.extraction);
 
   return { ok: true, receiptPath: path, extraction: result.extraction, knownNames };
@@ -146,16 +151,16 @@ async function lookUpItemNames(
 
   // RLS limits this to the caller's households; the filter picks this one.
   const { data, error } = await supabase
-    .from("item_name_memory")
-    .select("receipt_text, item_name")
+    .from("household_dictionary")
+    .select("original_receipt_text, preferred_name")
     .eq("household_id", householdId)
-    .in("receipt_text", wanted);
+    .in("original_receipt_text", wanted);
   if (error) {
     logSupabaseError("[receipts] looking up item names failed", error);
     return {}; // scanning still works, just without remembered names
   }
 
-  const byKey = new Map(data.map((r) => [r.receipt_text as string, r.item_name as string]));
+  const byKey = new Map(data.map((r) => [r.original_receipt_text as string, r.preferred_name as string]));
   const known: Record<number, string> = {};
   keys.forEach((key, index) => {
     const name = key ? byKey.get(key) : undefined;

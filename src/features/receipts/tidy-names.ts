@@ -3,8 +3,9 @@ import type { Extraction } from "./extraction-schema";
 // Azure reads the receipt (amounts, dates, lines); a text AI model then turns
 // the printed item names into ones people use, e.g.
 //   "A BUTTER UNSALTD227G" -> "Unsalted Butter".
-// Only the names are sent (no photo, no prices, nothing about the household),
-// and the reply is untrusted: anything odd keeps Azure's name.
+// Only the names are sent (no photo, no prices), plus the household's own
+// dictionary of preferred names (name-memory.ts), and the reply is
+// untrusted: anything odd keeps Azure's name.
 // The pure parts are here so they can be tested; the call is in
 // extract-receipt.ts.
 

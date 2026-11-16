@@ -3,6 +3,7 @@ import "server-only"; // build fails if this file is ever imported into browser 
 import { parseExtraction, type Extraction } from "./extraction-schema";
 import { extractWithAzure, isAzureConfigured } from "./extract-azure";
 import { applyTidyNames, linesToTidy, parseTidyReply, TIDY_PROMPT } from "./tidy-names";
+import { dictionaryPrompt, type DictionaryEntry } from "./name-memory";
 
 // -----------------------------------------------------------------------------
 // Which reader is used (RECEIPT_READER in .env.local):
@@ -31,22 +32,28 @@ export type ExtractResult =
 
 const TIMEOUT_MS = 60_000;
 
+export type ExtractOptions = {
+  // The household dictionary (most recent first): put into the AI model's
+  // instructions so it names items the way this household does.
+  dictionary?: DictionaryEntry[];
+};
+
 // Reads a receipt photo with the configured reader.
-export async function extractReceipt(image: Uint8Array, mime: string): Promise<ExtractResult> {
+export async function extractReceipt(image: Uint8Array, mime: string, options: ExtractOptions = {}): Promise<ExtractResult> {
   const reader = process.env.RECEIPT_READER?.trim().toLowerCase() || (isAzureConfigured() ? "azure" : "ai");
-  if (reader !== "azure") return extractWithAi(image, mime);
+  if (reader !== "azure") return extractWithAi(image, mime, options);
 
   const result = await extractWithAzure(image);
   if (result.ok) {
     // Azure reads the amounts; the AI model (if set up) tidies the names.
-    return { ...result, extraction: await tidyNames(result.extraction) };
+    return { ...result, extraction: await tidyNames(result.extraction, options) };
   }
   // RECEIPT_NO_FALLBACK=1 is used by the test kit, to measure each reader alone.
   if (result.reason === "unreadable" || !isExtractionConfigured() || process.env.RECEIPT_NO_FALLBACK === "1") {
     return result;
   }
   console.error("[receipts] azure failed, trying the AI model instead");
-  return extractWithAi(image, mime);
+  return extractWithAi(image, mime, options);
 }
 
 const TIDY_TIMEOUT_MS = 20_000;
@@ -55,7 +62,7 @@ const TIDY_TIMEOUT_MS = 20_000;
 // ("Unsalted Butter") with the text AI model. Sends only the item lines.
 // Optional: if the model isn't set up, is slow or replies oddly, Azure's
 // names are kept and the scan carries on. RECEIPT_TIDY_NAMES=0 turns it off.
-export async function tidyNames(x: Extraction): Promise<Extraction> {
+export async function tidyNames(x: Extraction, options: ExtractOptions = {}): Promise<Extraction> {
   const config = getConfig();
   const lines = linesToTidy(x);
   if (!config || lines.length === 0 || process.env.RECEIPT_TIDY_NAMES === "0") return x;
@@ -68,7 +75,7 @@ export async function tidyNames(x: Extraction): Promise<Extraction> {
         temperature: 0,
         max_tokens: 2000,
         messages: [
-          { role: "system", content: TIDY_PROMPT },
+          { role: "system", content: TIDY_PROMPT + dictionaryPrompt(options.dictionary ?? []) },
           { role: "user", content: JSON.stringify(lines.map((l) => l.text)) },
         ],
       }),
@@ -159,7 +166,7 @@ Rules:
 9. Do not include subtotal, total, payment, cash, change, card or loyalty-points lines as items.`;
 
 // Sends the photo to the AI and returns validated data, or a reason it failed.
-export async function extractWithAi(image: Uint8Array, mime: string): Promise<ExtractResult> {
+export async function extractWithAi(image: Uint8Array, mime: string, options: ExtractOptions = {}): Promise<ExtractResult> {
   const config = getConfig();
   if (!config) {
     return {
@@ -184,7 +191,7 @@ export async function extractWithAi(image: Uint8Array, mime: string): Promise<Ex
         temperature: 0,
         max_tokens: 4000,
         messages: [
-          { role: "system", content: PROMPT },
+          { role: "system", content: PROMPT + dictionaryPrompt(options.dictionary ?? []) },
           {
             role: "user",
             content: [

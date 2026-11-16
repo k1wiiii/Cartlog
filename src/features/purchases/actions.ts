@@ -5,7 +5,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/features/auth/session";
 import { createPurchaseSchema, deleteLineItemSchema, deletePurchaseSchema } from "./schema";
-import { receiptTextKey } from "@/features/receipts/name-memory";
+import { isLearnedName, receiptTextKey } from "@/features/receipts/name-memory";
 import { inventoryItemsSchema } from "@/features/inventory/schema";
 import { logSupabaseError } from "@/lib/supabase/log-error";
 
@@ -238,10 +238,15 @@ function deleteErrorMessage(code: string | undefined) {
 
 // For a scanned receipt: "text as printed" -> "name saved", so the household's
 // later scans use the same names (see receipts/name-memory.ts).
+// The learning loop: for each scanned item whose saved name differs from
+// the text printed on the receipt, the pair goes to the household dictionary
+// (upserted on household + printed text, in the same call as the purchase).
+// The database saves it in a guarded block, so a problem with the
+// dictionary never stops the purchase from saving.
 function namesToRemember(items: Array<{ name: string; receiptText?: string }>) {
   return items.flatMap((item) => {
     const key = receiptTextKey(item.receiptText);
-    return key ? [{ receipt_text: key, item_name: item.name }] : [];
+    return key && isLearnedName(key, item.name) ? [{ receipt_text: key, item_name: item.name.trim() }] : [];
   });
 }
 
