@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireHousehold } from "@/features/auth/session";
-import { updateItemStatusSchema, type InventoryStatus } from "./schema";
+import { deleteInventoryItemSchema, reorderInventorySchema, updateItemStatusSchema, type InventoryStatus } from "./schema";
 
 export type UpdateItemStatusResult =
   | { ok: true; itemId: string; status: InventoryStatus }
@@ -54,4 +54,61 @@ export async function updateItemStatus(itemId: unknown, newStatus: unknown): Pro
 
   refresh(); // show the new status in lists
   return { ok: true, itemId: data.id, status: data.status as InventoryStatus };
+}
+
+export type InventoryActionResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Removes an item from the inventory. Same rules as above: the browser only
+ * sends the item's id, the household comes from the session, and the delete
+ * only matches an item in that household (RLS checks it again). Purchases and
+ * the shopping list aren't linked to inventory items, so they're unaffected.
+ */
+export async function deleteInventoryItem(input: unknown): Promise<InventoryActionResult> {
+  const parsed = deleteInventoryItemSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "This item wasn't found." };
+
+  const { household } = await requireHousehold();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("inventory_items")
+    .delete()
+    .eq("id", parsed.data.itemId)
+    .eq("household_id", household.id)
+    .select("id");
+
+  if (error) {
+    console.error("[inventory] delete failed:", error.message);
+    return { ok: false, error: "Please try again." };
+  }
+  refresh(); // the list, without it (or as it is now, if someone else got there first)
+  if (!data || data.length === 0) {
+    return { ok: false, error: "This item was already removed." };
+  }
+  return { ok: true };
+}
+
+/**
+ * Saves a new order after an item is dragged. The browser sends the item ids
+ * top to bottom; reorder_inventory_items() numbers them 1..n in one
+ * statement, only for items of the session's household (another household's
+ * ids are ignored), with RLS applied.
+ */
+export async function reorderInventoryItems(input: unknown): Promise<InventoryActionResult> {
+  const parsed = reorderInventorySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That order couldn't be saved." };
+
+  const { household } = await requireHousehold();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reorder_inventory_items", {
+    p_household_id: household.id,
+    p_item_ids: parsed.data.itemIds,
+  });
+  if (error) {
+    console.error("[inventory] reorder failed:", error.message);
+    refresh(); // show the order that's actually saved
+    return { ok: false, error: "Please try again." };
+  }
+  refresh();
+  return { ok: true };
 }

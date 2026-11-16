@@ -31,3 +31,17 @@ test("inventory names are tidied and limited; nothing but a name is accepted", (
   assert.equal(inventoryItemsSchema.safeParse([{ name: "Rice", category: "pantry" }]).success, false);
   assert.equal(inventoryItemsSchema.safeParse(Array.from({ length: 201 }, () => ({ name: "x" }))).success, false);
 });
+
+test("deleting and reordering take only item ids: never a household", async () => {
+  const { deleteInventoryItemSchema, reorderInventorySchema } = await import("./schema");
+  const a = "3f1c2a9e-8b7d-4c6e-9a1b-2c3d4e5f6a7b";
+  const b = "4a2d3b0f-9c8e-4d7f-8b2c-3d4e5f6a7b8c";
+  assert.equal(deleteInventoryItemSchema.safeParse({ itemId: a }).success, true);
+  assert.equal(deleteInventoryItemSchema.safeParse({ itemId: a, householdId: b }).success, false);
+  assert.equal(deleteInventoryItemSchema.safeParse({ itemId: "nope" }).success, false);
+  assert.equal(reorderInventorySchema.safeParse({ itemIds: [b, a] }).success, true);
+  assert.equal(reorderInventorySchema.safeParse({ itemIds: [a, a] }).success, false); // repeated
+  assert.equal(reorderInventorySchema.safeParse({ itemIds: [] }).success, false);
+  assert.equal(reorderInventorySchema.safeParse({ itemIds: [a], householdId: b }).success, false);
+  assert.equal(reorderInventorySchema.safeParse({ itemIds: Array(2001).fill(a) }).success, false);
+});

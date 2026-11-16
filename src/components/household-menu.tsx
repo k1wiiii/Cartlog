@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, LogOut, Users } from "lucide-react";
+import { ChevronDown, LogOut, MessageSquare, Users } from "lucide-react";
+import { FeedbackDialog } from "@/features/feedback/feedback-dialog";
 
 // The household's name in the header, opening a small menu: manage the
 // household, or sign out. signOut is the existing Server Action, passed in
@@ -17,6 +18,7 @@ export function HouseholdMenu({
   signOut: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -73,6 +75,18 @@ export function HouseholdMenu({
             <Users aria-hidden className="size-5 text-stone-500" />
             Manage household
           </Link>
+          <button
+            type="button"
+            role="menuitem"
+            className={item}
+            onClick={() => {
+              setOpen(false);
+              setFeedbackOpen(true);
+            }}
+          >
+            <MessageSquare aria-hidden className="size-5 text-stone-500" />
+            Give feedback
+          </button>
           <form action={signOut}>
             <button type="submit" role="menuitem" className={item}>
               <LogOut aria-hidden className="size-5 text-stone-500" />
@@ -81,6 +95,8 @@ export function HouseholdMenu({
           </form>
         </div>
       )}
+
+      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </div>
   );
 }

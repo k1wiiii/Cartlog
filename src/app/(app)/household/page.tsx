@@ -6,6 +6,7 @@ import { getMembers, getPendingInvites } from "@/features/household/queries";
 import { InvitePanel } from "@/features/invitations/invite-panel";
 import { revokeInvite } from "@/features/invitations/actions";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { HouseholdSkeleton } from "@/components/skeletons";
 
 export const metadata: Metadata = { title: "Household" };
 
@@ -13,7 +14,7 @@ export default function HouseholdPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-stone-900">Household</h1>
-      <Suspense fallback={<Skeleton />}>
+      <Suspense fallback={<HouseholdSkeleton />}>
         <HouseholdContent />
       </Suspense>
     </div>
@@ -96,14 +97,5 @@ async function HouseholdContent() {
         </Card>
       )}
     </>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="space-y-4" role="status" aria-label="Loading">
-      <div className="h-40 animate-pulse rounded-2xl bg-stone-200" />
-      <div className="h-32 animate-pulse rounded-2xl bg-stone-200" />
-    </div>
   );
 }

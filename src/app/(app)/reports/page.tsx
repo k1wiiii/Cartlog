@@ -7,7 +7,15 @@ import { todayIn } from "@/features/purchases/schema";
 import { getPurchases, LEDGER_LIMIT } from "@/features/purchases/queries";
 import { PurchaseLedger } from "@/features/purchases/purchase-ledger";
 import { getSpendingReport } from "@/features/reports/actions";
-import { basisPointsToPercent, monthOf, presetsFor, type SpendingReport } from "@/features/reports/schema";
+import {
+  basisPointsToPercent,
+  monthOf,
+  presetsFor,
+  reportRangeSchema,
+  type ReportRange,
+  type SpendingReport,
+} from "@/features/reports/schema";
+import { LedgerSkeleton, RangePickerSkeleton, ReportSummarySkeleton } from "@/components/skeletons";
 import { formatDate } from "@/lib/format";
 import { formatCents } from "@/lib/money";
 
@@ -22,7 +30,7 @@ export default function ReportsPage({ searchParams }: { searchParams: SearchPara
         <h1 className="text-2xl font-bold text-stone-900">Spending</h1>
         <p className="mt-1 text-base text-stone-600">What your household spent on groceries, from saved purchases.</p>
       </div>
-      <Suspense fallback={<ReportSkeleton />}>
+      <Suspense fallback={<SpendingSkeleton />}>
         <ReportContent searchParams={searchParams} />
       </Suspense>
     </div>
@@ -32,37 +40,49 @@ export default function ReportsPage({ searchParams }: { searchParams: SearchPara
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 async function ReportContent({ searchParams }: { searchParams: SearchParams }) {
-  // The household comes from the verified session, never the URL. (The
-  // report action looks it up again itself.)
-  const { household } = await requireHousehold();
-
   const params = await searchParams;
   const today = todayIn();
   const thisMonth = monthOf(today);
   const asked = { from: first(params.from) ?? thisMonth.from, to: first(params.to) ?? thisMonth.to };
 
-  // Only the date range comes from the URL. Never a household.
-  let result = await getSpendingReport(asked);
-  let notice: string | null = null;
-  if (!result.ok && result.fieldErrors) {
-    notice = `${result.error}. Showing this month instead.`;
-    result = await getSpendingReport(thisMonth);
-  }
-
-  const presets = presetsFor(today);
-  const range = result.ok ? { from: result.report.from, to: result.report.to } : asked;
-  // The purchases behind the report, to correct mistakes (delete an item or
-  // a purchase). Only when the report loaded, so the range is a valid one.
-  const purchases = result.ok ? await getPurchases(household.id, range.from, range.to) : [];
+  // Only the date range comes from the URL, never a household. It's checked
+  // here with the same rules the report action uses (no database needed), so
+  // the date picker shows at once while the report and the purchases load
+  // side by side, each in its own <Suspense>.
+  const checked = reportRangeSchema.safeParse(asked);
+  const range = checked.success ? checked.data : thisMonth;
+  const notice = checked.success
+    ? null
+    : `${checked.error.issues[0]?.message ?? "Choose a valid date range"}. Showing this month instead.`;
+  // A new range shows the skeletons again instead of the old numbers.
+  const key = `${range.from}:${range.to}`;
 
   return (
     <div className="space-y-6">
-      <RangePicker presets={presets} from={range.from} to={range.to} />
+      <RangePicker presets={presetsFor(today)} from={range.from} to={range.to} />
       {notice && <Alert tone="error">{notice}</Alert>}
-      {result.ok ? <ReportView report={result.report} /> : <Alert tone="error">{result.error}</Alert>}
-      <PurchaseLedger purchases={purchases} limited={purchases.length >= LEDGER_LIMIT} />
+      <Suspense key={`report:${key}`} fallback={<ReportSummarySkeleton />}>
+        <ReportSummary range={range} />
+      </Suspense>
+      <Suspense key={`ledger:${key}`} fallback={<LedgerSkeleton />}>
+        <Ledger range={range} />
+      </Suspense>
     </div>
   );
+}
+
+async function ReportSummary({ range }: { range: ReportRange }) {
+  // The action checks the range again and takes the household from the session.
+  const result = await getSpendingReport(range);
+  return result.ok ? <ReportView report={result.report} /> : <Alert tone="error">{result.error}</Alert>;
+}
+
+// The purchases behind the report, to correct mistakes (delete an item or a
+// purchase).
+async function Ledger({ range }: { range: ReportRange }) {
+  const { household } = await requireHousehold(); // from the verified session, never the URL
+  const purchases = await getPurchases(household.id, range.from, range.to);
+  return <PurchaseLedger purchases={purchases} limited={purchases.length >= LEDGER_LIMIT} />;
 }
 
 // Plain links and a GET form: works without JavaScript, and the range stays
@@ -237,14 +257,12 @@ function monthLabel(month: string) {
   return new Intl.DateTimeFormat("en-SG", { month: "long", year: "numeric", timeZone: "UTC" }).format(Date.UTC(y, m - 1, 1));
 }
 
-function ReportSkeleton() {
+function SpendingSkeleton() {
   return (
-    <div className="space-y-4" role="status" aria-label="Loading">
-      <div className="h-32 animate-pulse rounded-2xl bg-stone-200" />
-      <div className="h-32 animate-pulse rounded-2xl bg-emerald-200" />
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-20 animate-pulse rounded-2xl bg-stone-200" />
-      ))}
+    <div className="space-y-6">
+      <RangePickerSkeleton />
+      <ReportSummarySkeleton />
+      <LedgerSkeleton />
     </div>
   );
 }

@@ -5,3 +5,4 @@ export { Button } from "./button";
 export { Card } from "./card";
 export { Field } from "./field";
 export { Toast } from "./toast";
+export { Dialog } from "./dialog";

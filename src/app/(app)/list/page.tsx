@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireHousehold } from "@/features/auth/session";
 import { getListSuggestions, getShoppingList } from "@/features/shopping-list/queries";
 import { ShoppingList } from "@/features/shopping-list/shopping-list";
+import { ShoppingListSkeleton } from "@/components/skeletons";
 
 export const metadata: Metadata = { title: "Shopping list" };
 
@@ -13,7 +14,7 @@ export default function ShoppingListPage() {
         <h1 className="text-2xl font-bold text-stone-900">Shopping list</h1>
         <p className="mt-1 text-base text-stone-600">Shared with everyone in your household. Tap an item to tick it off.</p>
       </div>
-      <Suspense fallback={<ListSkeleton />}>
+      <Suspense fallback={<ShoppingListSkeleton />}>
         <ShoppingListContent />
       </Suspense>
     </div>
@@ -22,18 +23,9 @@ export default function ShoppingListPage() {
 
 async function ShoppingListContent() {
   const { household } = await requireHousehold(); // household from the session, never the URL
-  const items = await getShoppingList(household.id);
-  const suggestions = await getListSuggestions(household.id, items);
+  // Both queries run at the same time; the suggestions skip what's already
+  // on the list once it arrives.
+  const itemsPromise = getShoppingList(household.id);
+  const [items, suggestions] = await Promise.all([itemsPromise, getListSuggestions(household.id, itemsPromise)]);
   return <ShoppingList items={items} suggestions={suggestions} />;
-}
-
-function ListSkeleton() {
-  return (
-    <div className="space-y-3" role="status" aria-label="Loading">
-      <div className="h-36 animate-pulse rounded-2xl bg-stone-200" />
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="h-14 animate-pulse rounded-2xl bg-stone-200" />
-      ))}
-    </div>
-  );
 }

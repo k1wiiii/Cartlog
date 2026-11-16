@@ -24,7 +24,7 @@ function isActive(pathname: string, href: string) {
 export function MainNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="mx-auto flex max-w-3xl gap-1 overflow-x-auto whitespace-nowrap px-2 [scrollbar-width:none]">
+    <nav aria-label="Main" className="mx-auto flex max-w-3xl justify-between gap-1 overflow-x-auto whitespace-nowrap px-2 [scrollbar-width:none]">
       {LINKS.map(({ href, label }) => {
         const active = isActive(pathname, href);
         return (

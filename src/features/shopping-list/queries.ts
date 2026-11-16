@@ -31,7 +31,12 @@ export async function getShoppingList(householdId: string): Promise<ShoppingList
 
 // Inventory items that are running low or finished and not already on the
 // list (unticked), for one-tap adding. Finished first.
-export async function getListSuggestions(householdId: string, list: ShoppingListItem[]): Promise<ListSuggestion[]> {
+// `list` may be the list itself or the promise of it, so both queries can run
+// at the same time (the page starts them together).
+export async function getListSuggestions(
+  householdId: string,
+  listOrPromise: ShoppingListItem[] | Promise<ShoppingListItem[]>,
+): Promise<ListSuggestion[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("inventory_items")
@@ -47,6 +52,7 @@ export async function getListSuggestions(householdId: string, list: ShoppingList
     return [];
   }
 
+  const list = await listOrPromise;
   const onList = new Set(list.filter((i) => !i.checked).map((i) => nameKey(i.name)));
   return (data ?? [])
     .filter((row) => !onList.has(nameKey(row.name)))

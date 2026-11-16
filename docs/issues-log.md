@@ -2,6 +2,18 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+44. **2026-11-16 · A failed drag or delete showed the message twice ("Couldn't save the new order. We couldn't save the new order…").**
+   **Fix:** The inventory actions now return just "Please try again."; the list adds which item or action failed.
+
+43. **2026-11-16 · New inventory items got `max(sort_order) + 1` in a trigger, so items saved together (one receipt) all got the same number and tied.**
+   **Fix:** New items take the next value from a private sequence instead, so each gets its own place at the end; covered by a DB test.
+
+42. **2026-11-16 · Spending loaded the report, then the purchases, one after the other; List did the same with the list and its suggestions.**
+   **Fix:** Spending checks the date range without the database and streams the report and the purchases in parallel `<Suspense>` sections; List runs both queries at once.
+
+41. **2026-11-16 · Tapping a tab did nothing for up to a second: every page is dynamic and none had a `loading.tsx`, so Next.js skipped prefetching and waited for the whole page.**
+   **Fix:** Added a `loading.tsx` with a page-shaped skeleton to each route, so the shell is prefetched. In a production build, pages now show in about 40–110 ms.
+
 40. **2026-11-16 · `delete ... returning ... into v_found` left `v_found` NULL (not false) when no row matched, so `if not v_found` would never raise "not found".**
    **Fix:** Used PL/pgSQL's `FOUND` after the delete instead; covered by a DB test.
 

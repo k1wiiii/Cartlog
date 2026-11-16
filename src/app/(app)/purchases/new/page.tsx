@@ -4,6 +4,7 @@ import { requireHousehold } from "@/features/auth/session";
 import { todayIn } from "@/features/purchases/schema";
 import { PurchaseEntry } from "@/features/purchases/purchase-entry";
 import { randomId } from "@/lib/random-id";
+import { PurchaseEntrySkeleton } from "@/components/skeletons";
 
 export const metadata: Metadata = { title: "Add purchase" };
 
@@ -18,7 +19,7 @@ export default function NewPurchasePage({ searchParams }: PageProps<"/purchases/
           Scan a receipt or type it in. You can mix both: scanned items are added to the ones you&apos;ve typed.
         </p>
       </div>
-      <Suspense fallback={<FormSkeleton />}>
+      <Suspense fallback={<PurchaseEntrySkeleton />}>
         <NewPurchaseContent searchParams={searchParams} />
       </Suspense>
     </div>
@@ -37,14 +38,5 @@ async function NewPurchaseContent({ searchParams }: Pick<PageProps<"/purchases/n
       initialRequestId={randomId()}
       initialMode={mode === "manual" ? "manual" : "scan"}
     />
-  );
-}
-
-function FormSkeleton() {
-  return (
-    <div className="space-y-4" role="status" aria-label="Loading">
-      <div className="h-14 animate-pulse rounded-2xl bg-stone-200" />
-      <div className="h-56 animate-pulse rounded-2xl bg-stone-200" />
-    </div>
   );
 }

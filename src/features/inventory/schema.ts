@@ -22,3 +22,18 @@ export const inventoryItemsSchema = z
     }),
   )
   .max(200);
+
+// deleteInventoryItem({ itemId }): only the id, never a household.
+export const deleteInventoryItemSchema = z.strictObject({
+  itemId: z.uuid({ error: "Invalid item" }),
+});
+
+// reorderInventoryItems({ itemIds }): the household's items, top to bottom.
+// Ids only (unique, at most 2000); the household comes from the session.
+export const reorderInventorySchema = z.strictObject({
+  itemIds: z
+    .array(z.uuid({ error: "Invalid item" }))
+    .min(1)
+    .max(2000)
+    .refine((ids) => new Set(ids).size === ids.length, { error: "An item appears twice" }),
+});

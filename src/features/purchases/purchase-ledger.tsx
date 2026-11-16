@@ -1,14 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { formatCents } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { deletePurchase, deletePurchaseLineItem } from "./actions";
 import type { LedgerPurchase } from "./queries";
+import { withoutDeleted, type LedgerRemoval } from "./ledger-optimistic";
 
 // What's being confirmed: one item, or a whole purchase.
-type Pending = { kind: "item"; id: string; name: string } | { kind: "purchase"; id: string; name: string };
+type Pending = LedgerRemoval & { name: string };
+
 
 // The household's purchases, newest first. Tap one to see its items; each
 // item has a bin button to delete it (asks first). The totals and the
@@ -18,7 +20,8 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState<Pending | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [shown, showDeleted] = useOptimistic(purchases, withoutDeleted);
+  const [, startTransition] = useTransition();
 
   const toggle = (id: string) =>
     setOpen((prev) => {
@@ -29,12 +32,13 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
     });
 
   const confirmDelete = (target: Pending) => {
+    setConfirming(null);
     startTransition(async () => {
+      showDeleted(target); // gone from the list at once
       const result =
         target.kind === "item"
           ? await deletePurchaseLineItem({ lineItemId: target.id })
           : await deletePurchase({ purchaseId: target.id });
-      setConfirming(null);
       if (!result.ok) {
         setMessage({ tone: "error", text: result.error });
       } else if (target.kind === "purchase") {
@@ -47,7 +51,7 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
     });
   };
 
-  if (purchases.length === 0) return null;
+  if (shown.length === 0 && !message) return null;
 
   return (
     <section aria-labelledby="purchases-heading" className="space-y-3">
@@ -66,7 +70,7 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
       )}
 
       <ul className="space-y-2">
-        {purchases.map((p) => {
+        {shown.map((p) => {
           const expanded = open.has(p.id);
           const label = p.store ?? "Unknown store";
           return (
@@ -103,7 +107,6 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
                           {asking ? (
                             <ConfirmRow
                               text={`Delete “${item.name}”?`}
-                              busy={isPending}
                               onConfirm={() => confirmDelete(confirming)}
                               onCancel={() => setConfirming(null)}
                             />
@@ -122,7 +125,6 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
                                   setMessage(null);
                                   setConfirming({ kind: "item", id: item.id, name: item.name });
                                 }}
-                                disabled={isPending}
                                 aria-label={`Delete ${item.name}`}
                                 className="flex size-11 shrink-0 items-center justify-center rounded-xl text-stone-400 hover:bg-red-50 hover:text-red-700 focus-visible:bg-red-50 focus-visible:text-red-700 disabled:opacity-40"
                               >
@@ -138,7 +140,6 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
                     {confirming?.kind === "purchase" && confirming.id === p.id ? (
                       <ConfirmRow
                         text="Delete the whole purchase?"
-                        busy={isPending}
                         onConfirm={() => confirmDelete(confirming)}
                         onCancel={() => setConfirming(null)}
                       />
@@ -149,7 +150,6 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
                           setMessage(null);
                           setConfirming({ kind: "purchase", id: p.id, name: label });
                         }}
-                        disabled={isPending}
                         className="ml-auto flex min-h-11 items-center gap-2 rounded-xl px-3 text-base font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
                       >
                         <Trash2 aria-hidden className="size-5" />
@@ -170,17 +170,7 @@ export function PurchaseLedger({ purchases, limited }: { purchases: LedgerPurcha
   );
 }
 
-function ConfirmRow({
-  text,
-  busy,
-  onConfirm,
-  onCancel,
-}: {
-  text: string;
-  busy: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
+function ConfirmRow({ text, onConfirm, onCancel }: { text: string; onConfirm: () => void; onCancel: () => void }) {
   return (
     <div className="flex w-full flex-wrap items-center gap-2 py-1">
       <span className="min-w-0 flex-1 text-base font-medium text-stone-900">{text}</span>
@@ -188,7 +178,6 @@ function ConfirmRow({
         <button
           type="button"
           onClick={onCancel}
-          disabled={busy}
           className="min-h-11 rounded-xl px-3 text-base font-medium text-stone-700 ring-1 ring-stone-300 hover:bg-white disabled:opacity-40"
         >
           Cancel
@@ -196,10 +185,9 @@ function ConfirmRow({
         <button
           type="button"
           onClick={onConfirm}
-          disabled={busy}
           className="min-h-11 rounded-xl bg-red-700 px-3 text-base font-semibold text-white hover:bg-red-800 disabled:opacity-60"
         >
-          {busy ? "Deleting…" : "Delete"}
+          Delete
         </button>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { requireHousehold } from "@/features/auth/session";
 import { getInventory } from "@/features/inventory/queries";
 import { InventoryList } from "@/features/inventory/inventory-list";
+import { InventorySkeleton } from "@/components/skeletons";
 
 // Home is the household's inventory: what's at home, and its status.
 //
@@ -22,15 +23,4 @@ async function InventoryContent() {
   const { household } = await requireHousehold(); // household from the session, never the URL
   const items = await getInventory(household.id);
   return <InventoryList items={items} />;
-}
-
-function InventorySkeleton() {
-  return (
-    <div className="space-y-3" role="status" aria-label="Loading">
-      <div className="h-12 animate-pulse rounded-xl bg-stone-200" />
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-28 animate-pulse rounded-2xl bg-stone-200" />
-      ))}
-    </div>
-  );
 }
