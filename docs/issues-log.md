@@ -2,6 +2,9 @@
 
 Newest first. One or two lines each: the issue, then the fix.
 
+49. **2026-11-16 · Audit: the daily receipt-scan limit (paid AI readings) could be bypassed.** It was per household only, and a person can create households freely (up to 10 at once), leave or delete them, and start again: one account claimed 180+ scans in a row in a test.
+   **Fix:** `20261207000000` adds a per-person limit (60/day across all households) and keeps the scan log when a household is deleted; regression test `scan-limit-per-person`.
+
 48. **2026-11-16 · Scanned items showed raw receipt text ("A BUTTER UNSALTD227G") instead of clean names.** Earlier untidied scans had saved raw text as the household's "preferred" name, which then beat the AI's name on every scan (and was fed to the AI as a MUST-use name); a failed tidy-up also kept raw names silently.
    **Fix:** `20261205000000` deletes raw-copy entries and refuses new ones (letters/digits compare); grocery-expert naming prompt in both readers; tidy reply pairs `original_text` with `normalized_name`, checked per line; both names required per item, and any name still raw is flagged for checking.
 

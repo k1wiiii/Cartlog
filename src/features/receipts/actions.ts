@@ -47,7 +47,8 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
     return { ok: false, stage: "validation", error: check.error, canEnterManually: true };
   }
 
-  // 2. A daily allowance per household, claimed BEFORE storing the photo or
+  // 2. A daily allowance per household AND per person (across all their
+  //    households), claimed BEFORE storing the photo or
   //    paying for a reading, so a loop of requests can't use up the reader's
   //    quota or fill the storage.
   const supabase = await createClient();
@@ -63,7 +64,7 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
       ok: false,
       stage: "limit",
       error: limited
-        ? "Your household has scanned a lot of receipts today. Please try again tomorrow, or enter this purchase manually."
+        ? "That's the most receipt scans for today. Please try again tomorrow, or enter this purchase manually."
         : "Something went wrong. Please try again, or enter the purchase manually.",
       canEnterManually: true,
     };
