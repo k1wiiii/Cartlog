@@ -1,3 +1,7 @@
+## Runtime & Framework Baseline (Verified 2026-11-28)
+* **Next.js:** `16.4.6`
+* **React / React DOM:** `19.3.0` (`deduped` single tree verified via `npm ls next react`)
+
 # Cartlog Architecture
 1) External Dependencies & Failure Modes
 

@@ -38,6 +38,7 @@ export async function proxy(request: NextRequest) {
   const { response, userId } = await updateSession(request, { "content-security-policy": csp });
   response.headers.set("Content-Security-Policy", csp);
   const { pathname, search } = request.nextUrl;
+  if (request.nextUrl.pathname === "/api/health") return NextResponse.next();
 
   if (!userId && !isPublic(pathname)) {
     const next = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname + search)}`;
