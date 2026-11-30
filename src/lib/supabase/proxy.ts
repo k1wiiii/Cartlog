@@ -1,3 +1,5 @@
+import "server-only"; // build fails if this is ever imported into browser code
+
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { getSupabaseEnv } from "./env";
