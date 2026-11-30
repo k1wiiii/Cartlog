@@ -49,3 +49,27 @@
 * **Decision Record:** [ADR-001: Run Production and Staging on Free Tiers with Provider Hard Spending Stops](adr/001-free-tier-hard-stops.md)
 * **Active Risk Register:** [docs/risk-register.md](risk-register.md) (`RISK-001` through `RISK-004`)
 * **Fault Injection Log:** [docs/incidents/2026-11-28-azure-invalid-key.md](incidents/2026-11-28-azure-invalid-key.md)
+
+
+
+
+
+
+| Variable Name | Public or Secret | Build-time or Runtime | Vercel Scope | Notes / Trap Check |
+| :--- | :--- | :--- | :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Public | Build-time (and client runtime) | Production, Preview, Development | Safe to expose;Preview uses staging project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public | Build-time (inlined into client bundle) | Production, Preview, Development | Must be anon/publishable key only, never `service_role` |
+| `NEXT_PUBLIC_SITE_URL` | Public | Build-time (inlined into client bundle) | Production, Preview, Development | Match each environment's app URL |
+| `RECEIPT_AI_BASE_URL` | Server config (non-secret URL) | Runtime | Production, Preview, Development | Server-only; no `NEXT_PUBLIC_` prefix |
+| `RECEIPT_AI_API_KEY` | Secret | Runtime | Production, Preview (staging value only), Development | Never `NEXT_PUBLIC_`, Docker `ARG`/`ENV`, or Prod value in Preview |
+| `RECEIPT_AI_MODEL` | Server config (non-secret model ID) | Runtime | Production, Preview, Development | Server-only; no `NEXT_PUBLIC_` prefix |
+| `AZURE_DOCINT_ENDPOINT` | Server config (non-secret endpoint) | Runtime | Production, Preview, Development | Server-only|
+| `AZURE_DOCINT_KEY` | Secret | Runtime | Production, Preview (staging value only), Development | Never `NEXT_PUBLIC_`, Docker `ARG`/`ENV`, or Prod value in Preview |
+| `RECEIPT_READER` | Server config (non-secret mode) | Runtime | Production (unset per fix), Preview, Development | Read in `src/features/receipts/extract-receipt.ts`; keep unset in prod unless forcing mode |
+| `RECEIPT_TIDY_NAMES` | Server config (non-secret flag) | Runtime | Production, Preview, Development | Read in `src/features/receipts/extract-receipt.ts` (`"0"` disables name tidying) |
+
+### `service_role` & Server-Only Audit
+
+- **`service_role` usage:** No file in the repository creates or uses a `service_role` client.
+- **Server-only verification:** Audited Supabase client and server modules across the codebase (including with Claude Code) to confirm server-only boundaries and ensure no client components import server-only modules.
+
