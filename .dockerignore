@@ -1,0 +1,19 @@
+# Local dependencies and build artifacts
+node_modules/
+.next/
+dist/
+build/
+out/
+coverage/
+
+# Git and editor files
+.git/
+.gitignore
+.vscode/
+.idea/
+*.log
+
+# Environment files and secrets (pass via --env-file at runtime instead)
+.env
+.env.*
+!.env.example

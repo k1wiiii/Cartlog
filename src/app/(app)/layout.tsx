@@ -15,6 +15,7 @@ import { signOut } from "@/features/auth/actions";
 // The header shell (title and tabs) holds nothing private, so it renders at
 // once. The household name and the page itself stream in after the session
 // check, each in its own <Suspense>.
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-1 flex-col">
