@@ -23,10 +23,15 @@
 - **Build & runtime notes:**
   - Enabled `output: 'standalone'` in Next.js config and passed `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` via `ARG` / `ENV` in the `builder` stage so build-time inlining succeeded while `.env*` stayed out of the image.
   - Verified `--target builder` builds cleanly for debugging (`cartlog:builder`) and confirmed no `404` errors in browser DevTools Network tab for CSS, JS chunks, manifest, icons, and service worker.
-- **Asset gotcha verified (Gate 4):** Commenting out `COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static` in `runner` caused missing styles and `404`s on `/_next/static/...` chunks; restoring the copy line and rebuilding resolved it.**
-- **If using secret env variables that will be accessed during run time, run command "set -a; source .env.local; set +a" or manually input
-    docker build \
-  --build-arg NEXT_PUBLIC_SUPABASE_URL="$STAGING_SUPABASE_URL" \
-  --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="$STAGING_ANON_KEY" \
-  --build-arg GIT_SHA="$(git rev-parse --short HEAD)" \
-  -t "cartlog:staging-$(git rev-parse --short HEAD)" . ** 
+- **Asset gotcha verified (Gate 4):** Commenting out `COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static` in `runner` caused missing styles and `404`s on `/_next/static/...` chunks; restoring the copy line and rebuilding resolved it.
+- **Building with the public Supabase values:** load them into the shell first with `set -a; source .env.local; set +a`, or pass them directly:
+
+  ```bash
+  docker build \
+    --build-arg NEXT_PUBLIC_SUPABASE_URL="$STAGING_SUPABASE_URL" \
+    --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="$STAGING_ANON_KEY" \
+    --build-arg GIT_SHA="$(git rev-parse --short HEAD)" \
+    -t "cartlog:staging-$(git rev-parse --short HEAD)" .
+  ```
+
+  These two values are public by design (Row Level Security protects the data). Server-only secrets such as `AZURE_DOCINT_KEY` are never build arguments: pass them at run time with `docker run --env-file`.

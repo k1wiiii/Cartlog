@@ -56,3 +56,6 @@ next-env.d.ts
 
 # Supabase CLI working files (created by npm run backup:db)
 supabase/.temp/
+
+# Local AI coding tool settings
+.claude/

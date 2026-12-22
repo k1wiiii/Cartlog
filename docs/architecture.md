@@ -46,7 +46,7 @@
 | All authenticated routes | Supabase Free tier paused or read-only | Connection error / `402` / read-only SQL error | Unverified — not yet tested against a paused project | Display maintenance notice; never leak raw Postgres/Supabase error strings |
 
 ## 3) Related Architectural Documents
-* **Decision Record:** [ADR-001: Run Production and Staging on Free Tiers with Provider Hard Spending Stops](adr/001-free-tier-hard-stops.md)
+* **Decision Record:** [ADR-001: Run Production and Staging on Free Tiers with Provider Hard Spending Stops](adr/001-free-tier-hard-stop.md)
 * **Active Risk Register:** [docs/risk-register.md](risk-register.md) (`RISK-001` through `RISK-004`)
 * **Fault Injection Log:** [docs/incidents/2026-11-28-azure-invalid-key.md](incidents/2026-11-28-azure-invalid-key.md)
 
