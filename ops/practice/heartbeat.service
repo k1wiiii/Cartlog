@@ -1,0 +1,11 @@
+[Unit]
+Description=Practice heartbeat service
+
+[Service]
+User=kiwi
+ExecStart=/bin/bash /home/kiwi/projects/cartlog/ops/practice/heartbeat.sh
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
