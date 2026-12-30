@@ -34,4 +34,7 @@
     -t "cartlog:staging-$(git rev-parse --short HEAD)" .
   ```
 
-  These two values are public by design (Row Level Security protects the data). Server-only secrets such as `AZURE_DOCINT_KEY` are never build arguments: pass them at run time with `docker run --env-file`.
+## Step 4: Linux fundamentals (filesystem) 
+- A deleted file can still fill the disk : if df and du disagree, run sudo lsof +L1. On a live server, make the program reopen its logs instead of killing it, and set up log rotation.
+- The hard link shared the inode, not the symlink
+

@@ -84,4 +84,4 @@ Not tested: whether a receipt read already in progress gets to finish.
 Common question:
 why does the shell form app never print "saving work"?
 
-The shell does not have any handlers when it receives a SIGTERM signal while the app has, a handler which prints it.
+docker stop sends SIGTERM to PID 1.The shell does not have any handlers when it receives a SIGTERM signal and does not pass it onto the app so the app never recieves it. After the wait, SIGKILL ends everything and the app's handler never ran. 
